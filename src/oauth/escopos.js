@@ -28,6 +28,12 @@ export const ESCOPOS = {
       + 'mensagem de WhatsApp pelo Digisac, em nome do escritório. Cada envio fica na auditoria.',
     prefixos: ['/api/comunicacao'],
   },
+  atendimento: {
+    rotulo: 'Relatório do atendimento da Camila (somente leitura)',
+    descricao: 'Ler o retrato diário do atendimento (retomadas, clientes esperando resposta, leads do funil com nome, '
+      + 'órgão e valor, resultado e saúde da Camila). Não envia mensagem nem altera nada.',
+    prefixos: ['/api/atendimento'],
+  },
 };
 
 export const ESCOPOS_VALIDOS = Object.keys(ESCOPOS);

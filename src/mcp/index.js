@@ -1,6 +1,7 @@
 // Servidor MCP do AM — expõe como ferramentas as rotas de /api/acervo e, desde 28/09/2026, o
 // levantamento de re-protocolo (/api/reprotocolo, somente leitura) e, desde 09/10/2026, o contato
-// com clientes por WhatsApp (/api/comunicacao).
+// com clientes por WhatsApp (/api/comunicacao) e, desde 30/11/2026, o relatório diário do
+// atendimento da Camila (/api/atendimento, somente leitura).
 // Stateless: uma instância de servidor e transporte por requisição.
 // As ferramentas chamam a própria API por HTTP local com o MESMO token, reaproveitando
 // validação, perfil (apenasMaster), escopo OAuth (exigirEscopo), visibilidade e auditoria já
@@ -27,7 +28,7 @@ export const FORA_DA_CHAVE = new Set([
   'consultar_processo_peca', 'cumprir_prazo', 'registrar_protocolo_inicial',
   'salvar_documento_drive', 'preparar_protocolo', 'salvar_peca_drive',
   'levantamento_reprotocolo', 'conferir_vinculo_oficial',
-  'localizar_cliente', 'enviar_whatsapp_cliente',
+  'localizar_cliente', 'enviar_whatsapp_cliente', 'relatorio_atendimento',
 ]);
 const MSG_FORA_DA_CHAVE = 'A chave de integração do acervo só alcança teses, peças, precedentes e o restante do acervo jurídico.';
 
@@ -92,7 +93,7 @@ const RESULTADOS = ['pendente','procedente','parcialmente-procedente','improcede
 const TIPOS = ['inicial','emenda-inicial','impugnacao-contestacao','especificacao-provas','recurso-inominado','contrarrazoes','embargos-declaracao','apelacao','agravo','recurso-especial','recurso-extraordinario','memorial','cumprimento-sentenca','alvara','precatorio','cessao-credito','peticao-diversa'];
 
 function construirServidor(token) {
-  const s = new McpServer({ name: 'acervo-am-advogados', version: '1.17.0' });
+  const s = new McpServer({ name: 'acervo-am-advogados', version: '1.18.0' });
   if (ehChaveExterna(token)) {
     // Modo chave: ferramentas de fora do acervo não são registradas (chamar() também as recusa).
     const registrar = s.registerTool.bind(s);
@@ -866,6 +867,20 @@ function construirServidor(token) {
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, async a => saida(await chamar('POST', '/comunicacao/enviar', token, a)));
+
+  // ── Atendimento da Camila (relatório diário). Master + escopo "atendimento". Só leitura. ──
+
+  s.registerTool('relatorio_atendimento', {
+    title: 'Relatório diário do atendimento (Camila)',
+    description: 'Retrato do dia do atendimento da Camila, SOMENTE LEITURA (transação read-only no banco da Camila): '
+      + 'retomadas de hoje e atrasadas, retornos combinados, colisões, clientes esperando resposta (com modo '
+      + 'processual/vendas), estimativas paradas, passagens sem atendente, funil (leads com proposta nos últimos 60 dias '
+      + 'sem desfecho, com categoria, nome, órgão e valor) e funil_resumo, resultado de ontem, resposta às retomadas, '
+      + 'uso de IA em 24h, erros e envios incertos, além do resumo do /health. Mesmo formato do JSON do coletar.cjs '
+      + 'da skill /camila-atendimento. Não envia mensagem nem altera nada.',
+    inputSchema: {},
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  }, async () => saida(await chamar('GET', '/atendimento/relatorio-diario', token)));
 
   return s;
 }

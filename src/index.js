@@ -60,6 +60,7 @@ import { acervoRouter } from './routes/acervo.js';
 import { despachosRouter } from './routes/despachos.js';
 import { reprotocoloRouter } from './routes/reprotocolo.js';
 import { comunicacaoRouter } from './routes/comunicacao.js';
+import { atendimentoRouter } from './routes/atendimento.js';
 import { cobrancasRouter } from './routes/cobrancas.js';
 import { precatoriosRouter } from './routes/precatorios.js';
 import { comercialRouter } from './routes/comercial.js';
@@ -196,6 +197,7 @@ app.use('/api/auditoria',     autenticar, auditoriaRouter);
 // Levantamento de re-protocolo (somente leitura): Master + escopo OAuth "reprotocolo" no conector.
 app.use('/api/reprotocolo',   autenticar, reprotocoloRouter);
 app.use('/api/comunicacao',   autenticar, comunicacaoRouter);
+app.use('/api/atendimento',   autenticar, atendimentoRouter);
 app.use('/api/cobrancas',     autenticar, cobrancasRouter);
 app.use('/api/precatorios',   autenticar, precatoriosRouter);
 app.use('/api/comercial',     autenticar, comercialRouter);

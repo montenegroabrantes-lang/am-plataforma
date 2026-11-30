@@ -48,6 +48,10 @@ app.post('/api/comunicacao/enviar', (req, res) => {
   recebidas.push({ caminho: req.path, corpo: req.body, auth: req.headers.authorization });
   res.json({ ok: true, status: 'enviado' });
 });
+app.get('/api/atendimento/relatorio-diario', (req, res) => {
+  recebidas.push({ caminho: req.path, auth: req.headers.authorization });
+  res.json({ ok: true, somente_leitura: true, funil_resumo: { em_contratacao: { n: 2, valor: 1500 } } });
+});
 app.use('/mcp', mcpRouter);
 
 const token = jwt.sign({ id: 'svc', perfil: 'master', escopos: ['acervo', 'reprotocolo'] }, process.env.JWT_SECRET, { expiresIn: '1h' });
@@ -167,6 +171,18 @@ test('localizar_cliente (leitura) e enviar_whatsapp_cliente (escrita) chamam /ap
   assert.equal(r.dados.result.isError, false);
   assert.equal(recebidas[0].caminho, '/api/comunicacao/enviar');
   assert.deepEqual(recebidas[0].corpo, { cliente_id: cliente, texto: 'Olá' });
+});
+
+test('relatorio_atendimento (leitura) chama /api/atendimento com o mesmo token', async () => {
+  const { dados } = await rpc('tools/list');
+  const ferramentas = Object.fromEntries(dados.result.tools.map(t => [t.name, t]));
+  assert.equal(ferramentas.relatorio_atendimento.annotations.readOnlyHint, true);
+  recebidas.length = 0;
+  const r = await chamarFerramenta('relatorio_atendimento', {});
+  assert.equal(r.dados.result.isError, false);
+  assert.equal(recebidas[0].caminho, '/api/atendimento/relatorio-diario');
+  assert.equal(recebidas[0].auth, `Bearer ${token}`);
+  assert.match(r.dados.result.content[0].text, /em_contratacao/);
 });
 
 test('enxugar: remove null e listas vazias, mas mantém false e 0 (carregam informação)', () => {
