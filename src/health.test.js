@@ -49,10 +49,11 @@ test('/health: acompanha a transição do boot (503 e depois 200 quando o esquem
   assert.equal((await fetch(url)).status, 200);
 });
 
-test('railway.json: healthcheck em /health com prazo que cobre o boot completo (>= 120 s)', () => {
-  const { deploy } = JSON.parse(readFileSync(new URL('../railway.json', import.meta.url), 'utf8'));
-  assert.equal(deploy.healthcheckPath, '/health');
-  assert.ok(deploy.healthcheckTimeout >= 120, `healthcheckTimeout=${deploy.healthcheckTimeout}`);
+test('.railway/railway.ts: healthcheck em /health com prazo que cobre o boot completo (>= 120 s)', () => {
+  const fonte = readFileSync(new URL('../.railway/railway.ts', import.meta.url), 'utf8');
+  assert.match(fonte, /healthcheck:\s*"\/health"/);
+  const prazo = Number(fonte.match(/healthcheckTimeout:\s*(\d+)/)?.[1]);
+  assert.ok(prazo >= 120, `healthcheckTimeout=${prazo}`);
 });
 
 test('index.js: /health usa a prontidão (dbOk) e não há mais "conectou uma vez" que liberava 200 antes das migrações', () => {

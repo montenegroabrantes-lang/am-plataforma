@@ -82,11 +82,12 @@ test('.dockerignore: node_modules local e .env ficam fora da imagem', () => {
   for (const item of ['node_modules', '.git', '.env', '.env.*']) assert.ok(linhas.includes(item), `falta ${item}`);
 });
 
-test('railway.json: build por Dockerfile e pré-deploy do migrate.js continuam (rodam como "node")', () => {
-  const railway = JSON.parse(ler('railway.json'));
-  assert.equal(railway.build.builder, 'DOCKERFILE');
-  assert.equal(railway.deploy.preDeployCommand, 'node migrate.js');
-  assert.equal(railway.deploy.startCommand, 'node src/index.js');
+test('.railway/railway.ts: build por Dockerfile e pré-deploy do migrate.js continuam (rodam como "node")', () => {
+  const railway = ler('.railway/railway.ts');
+  assert.match(railway, /builder:\s*"DOCKERFILE"/);
+  assert.match(railway, /preDeploy:\s*"node migrate\.js"/);
+  assert.match(railway, /start:\s*"node src\/index\.js"/);
+  assert.ok(!existsSync(path.join(RAIZ, 'railway.json')), 'railway.json antigo não deve voltar: a Railway não o lê mais');
   assert.ok(existsSync(path.join(RAIZ, 'migrate.js')));
 });
 

@@ -8,7 +8,7 @@
 // Pela documentação do Railway, o healthcheck só vale no momento do deploy (não é monitor
 // contínuo) e o restart policy (ON_FAILURE) depende de o processo sair, não deste retorno: um 503
 // aqui só reprova o deploy, não gera laço de reinício. Prazo para passar: `healthcheckTimeout` do
-// railway.json (tem que cobrir o boot inteiro; o tempo real sai no log "[BOOT] Esquema pronto em").
+// .railway/railway.ts (tem que cobrir o boot inteiro; o tempo real sai no log "[BOOT] Esquema pronto em").
 export function criarHealth({ pronto, banco, env = process.env.NODE_ENV }) {
   return async (_req, res) => {
     if (!pronto()) return res.status(503).json({ ok: false, db: false, iniciando: true, env });

@@ -115,7 +115,7 @@ let dbOk = false;
 
 // Healthcheck = prontidão (R-12): 503 até o boot terminar (dbOk, depois das migrações) e 503 se o
 // banco cair depois. Assim o Railway não promove um deploy cujo boot quebrou — a versão anterior
-// segue no ar. Ver src/health.js e o healthcheckTimeout do railway.json.
+// segue no ar. Ver src/health.js e o healthcheckTimeout do .railway/railway.ts.
 app.get('/health', criarHealth({ pronto: () => dbOk, banco: db }));
 
 // Gate: até o DB conectar, rejeita o resto com 503 (não 500 silencioso)
@@ -1086,7 +1086,7 @@ async function iniciar() {
     await recarregarAiConfig(db);
     // Só libera as rotas quando o esquema obrigatório estiver inteiramente pronto.
     dbOk = true;
-    // Tempo de boot: é o que o healthcheckTimeout do railway.json precisa cobrir (com folga).
+    // Tempo de boot: é o que o healthcheckTimeout do .railway/railway.ts precisa cobrir (com folga).
     console.log(`[BOOT] Esquema pronto em ${process.uptime().toFixed(1)}s — /health passa a responder 200.`);
   } catch (err) {
     console.error('[FATAL] PostgreSQL falhou:', err.stack || err);
