@@ -4842,4 +4842,5 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 
 - **Camila `3607f3e`:** a consulta processual saiu do `server.js` (3.779 → 3.441 linhas) para a pasta `clara/`, com entrada única em `clara/index.js` e `criarAtendimento(deps)` em `clara/atendimento.js`. Sem mudança de comportamento; código movido conferido como idêntico.
 - **Fronteira:** `tests/clara-fronteira.test.js` (8 testes) impede a pasta `clara/` de importar regra de vendas. test:safe OK; continuidade 397/397. Deploy SUCCESS, sem erro no log.
-- **Falta:** trechos da conversa processual ainda dentro de `atenderMensagem` e o roteiro `SYSTEM_PROMPT_PROCESSUAL`. A 3b (serviço próprio na Railway) depende de decisão do usuário. Nada mudou no AM nesta parte.
+- **Segunda parte, Camila `7225311`:** `tratarPendenciaAberta` e `atenderConversa` em `clara/atendimento.js`; roteiro da IA em `clara/roteiro.js` (mesmo hash). `server.js` em 3.369 linhas; 12 testes de fronteira; continuidade 401/401. Deploy SUCCESS, sem erro no log. A etapa 3a está concluída.
+- **Falta:** 3b (serviço próprio na Railway), que depende de decisão do usuário. Nada mudou no AM nesta etapa.
