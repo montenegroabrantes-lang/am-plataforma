@@ -192,7 +192,7 @@ test('etapa não reconhecida: texto geral aprovado, sem encaminhar à equipe', (
     { data_movimentacao: '2026-10-20T12:00:00Z', texto: 'Publicado Expediente em 20/10/2026.' },
     { data_movimentacao: '2026-11-05T12:00:00Z', texto: 'Decurso de Prazo' },
   ];
-  const resumo = resumirProcesso({ numero: '0800000-00.2025.8.15.2001', tribunal: 'TJPB', situacao_atual: null }, movs);
+  const resumo = resumirProcesso({ numero: '0800000-00.2025.8.15.2001', tribunal: 'TJPB', situacao_atual: null }, movs, Date.parse('2026-12-02T12:00:00Z'));
   assert.equal(resumo.encaminhar, false);
   assert.equal(resumo.etapa, 'está em andamento e segue o curso normal');
   assert.equal(montarTextoCliente({ nome: 'MARIA DA SILVA', resumo }),
@@ -207,4 +207,16 @@ test('etapa não reconhecida não abre exceção para pagamento, arquivamento, s
   assert.equal(resumirProcesso({ ...base, situacao_atual: 'sentenca_proferida' }, [rotina]).motivo, 'resultado_sentenca');
   assert.equal(resumirProcesso({ ...base, tribunal: 'TJPE', sync_status: 'erro' }, [rotina]).motivo, 'andamentos_desatualizados');
   assert.equal(resumirProcesso(base, []).motivo, 'sem_andamentos');
+});
+
+test('texto geral só vale com andamento nos últimos 90 dias; mais antigo vai para a equipe', () => {
+  const base = { numero: '0800000-00.2025.8.15.2001', tribunal: 'TJPB', situacao_atual: null };
+  const rotina = [{ data_movimentacao: '2026-07-01T12:00:00Z', texto: 'Juntada de Petição de petição' }];
+  const antigo = resumirProcesso(base, rotina, Date.parse('2026-12-02T12:00:00Z'));
+  assert.equal(antigo.encaminhar, true);
+  assert.equal(antigo.motivo, 'andamento_antigo');
+  assert.equal(resumirProcesso(base, rotina, Date.parse('2026-09-29T11:00:00Z')).encaminhar, false, '90 dias ainda vale');
+  // Etapa reconhecida não entra na regra: a frase da etapa continua valendo.
+  const citado = [{ data_movimentacao: '2026-07-01T12:00:00Z', texto: 'Expedição de citação' }];
+  assert.equal(resumirProcesso(base, citado, Date.parse('2026-12-02T12:00:00Z')).encaminhar, false);
 });

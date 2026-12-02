@@ -84,6 +84,7 @@ const FRASES = {
 
 // Texto aprovado pelo usuário em 02/12/2026 para a etapa não reconhecida.
 const ETAPA_GERAL = 'está em andamento e segue o curso normal';
+const DIAS_SEM_ANDAMENTO_TEXTO_GERAL = 90;
 
 const RESULTADO = { procedente: 'julgado procedente', procedente_em_parte: 'julgado procedente em parte' };
 
@@ -101,7 +102,7 @@ function fraseDaEtapa({ fase, resultado }) {
 const dataBR = d => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Recife' });
 
 // Devolve { numero, encaminhar, motivo, etapa, ultimoAndamentoEm }.
-export function resumirProcesso(processo, movimentacoes = []) {
+export function resumirProcesso(processo, movimentacoes = [], agora = Date.now()) {
   const base = { numero: processo.numero, encaminhar: true, motivo: null, etapa: null, ultimoAndamentoEm: null };
   const datas = movimentacoes.map(m => new Date(m.data_movimentacao).getTime()).filter(Number.isFinite);
   if (datas.length) base.ultimoAndamentoEm = dataBR(Math.max(...datas));
@@ -121,7 +122,13 @@ export function resumirProcesso(processo, movimentacoes = []) {
   const etapa = fraseDaEtapa(a);
   // 02/12/2026 (etapa 4 do plano Camila e Clara): processo só com andamentos de rotina (juntada,
   // publicação, decurso de prazo), sem etapa reconhecida, recebe o texto geral aprovado pelo usuário.
-  if (!etapa && a.fase === null) return { ...base, encaminhar: false, etapa: ETAPA_GERAL, fase: 'em_andamento' };
+  if (!etapa && a.fase === null) {
+    // Decisão do usuário (02/12/2026): sem andamento há mais de 90 dias, o texto geral não vale;
+    // o pedido vai para a equipe.
+    const dias = (agora - Math.max(...datas)) / 86400000;
+    if (dias > DIAS_SEM_ANDAMENTO_TEXTO_GERAL) return { ...base, motivo: 'andamento_antigo' };
+    return { ...base, encaminhar: false, etapa: ETAPA_GERAL, fase: 'em_andamento' };
+  }
   if (!etapa) return { ...base, motivo: a.fase === 'sentenca' ? 'resultado_sentenca' : 'etapa_indefinida' };
   return { ...base, encaminhar: false, etapa, fase: a.fase };
 }
