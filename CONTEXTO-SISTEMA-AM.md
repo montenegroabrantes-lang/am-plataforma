@@ -4836,4 +4836,10 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 - **Digisac:** departamento `f29ccc99` renomeado de "CAMILA - PENDÊNCIAS PROCESSUAIS" para **"CLARA - PENDÊNCIAS"** (mesmo ID). Conferido: a Camila continua respondendo nele e fora do modo processual, como antes.
 - **Site `fd478b7`:** a aba Estimativas > Processual saiu (a tela `/clara` a substitui). Estimativas ficou só Master no menu; o júnior e os links antigos (`?aba=processual`) são levados para `/clara` (`estimativasVaiParaClara` em `src/lib/permissoes.mjs`). 186/186 testes e build OK. Não conferido no navegador com login.
 - **Vitrine, site `8ecf7d7`:** cartão "Clara" na tela de entrada (`novidadesV2.mjs`, 7 recursos) com demonstração `DemoClara` em `VitrineV2.jsx`. Conferido em prévia local e no ar. 186/186 e build OK.
-- **Pendente:** etapa 3 (separar o código da Clara) não iniciada.
+- **Pendente:** etapa 3 (separar o código da Clara) iniciada abaixo.
+
+### 02/12/2026 — Camila e Clara, etapa 3a (primeira parte): código da Clara em pasta própria (PUBLICADO)
+
+- **Camila `3607f3e`:** a consulta processual saiu do `server.js` (3.779 → 3.441 linhas) para a pasta `clara/`, com entrada única em `clara/index.js` e `criarAtendimento(deps)` em `clara/atendimento.js`. Sem mudança de comportamento; código movido conferido como idêntico.
+- **Fronteira:** `tests/clara-fronteira.test.js` (8 testes) impede a pasta `clara/` de importar regra de vendas. test:safe OK; continuidade 397/397. Deploy SUCCESS, sem erro no log.
+- **Falta:** trechos da conversa processual ainda dentro de `atenderMensagem` e o roteiro `SYSTEM_PROMPT_PROCESSUAL`. A 3b (serviço próprio na Railway) depende de decisão do usuário. Nada mudou no AM nesta parte.
