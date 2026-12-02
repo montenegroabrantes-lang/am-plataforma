@@ -26,6 +26,7 @@ import { aplicarSegundoGrau } from './db/migracoes/segundoGrau.js';
 import { aplicarPrecatorioSemNumero } from './db/migracoes/precatorioSemNumero.js';
 import { aplicarDespachosConferencias } from './db/migracoes/despachosConferencias.js';
 import { aplicarCessoesAtivos } from './db/migracoes/cessoesAtivos.js';
+import { aplicarComercialInicial } from './db/migracoes/comercialInicial.js';
 import { aplicarPrecatorioPjeId } from './db/migracoes/precatorioPjeId.js';
 import { aprovadoresConfigurados } from './services/reprotocolo/pacote.js';
 import { aplicarMigracaoSyncR06 } from './services/tribunal/syncMigracao.js';
@@ -1082,6 +1083,7 @@ async function iniciar() {
     // e cessão direto no precatório. Só acrescenta colunas; nenhuma cessão antiga muda.
     await migrar('2026_12_01_cessoes_ativos', () => db.transaction(tx => aplicarCessoesAtivos(tx)));
     await migrar('2026_12_02_precatorio_pje_id', () => db.transaction(tx => aplicarPrecatorioPjeId(tx)));
+    await migrar('2026_12_02_comercial_inicial', () => db.transaction(tx => aplicarComercialInicial(tx)));
 
     await migrar('2026_10_S03_sessao_revogavel', () => migrarSessaoRevogavel((sql) => db.execute(sql)));
     // S-13: gatilho de auditoria só-inserção, por último entre as migrações do esquema (ver o comentário do S-13 acima).

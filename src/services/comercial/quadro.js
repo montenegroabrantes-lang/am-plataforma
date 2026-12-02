@@ -3,8 +3,9 @@
 // (onboardings_contrato) e das tarefas de protocolo. Nenhum dado novo é gravado: o quadro só lê.
 //
 // A ordem segue o que os dados registram hoje (proposta → documentos → contrato → ativação → cadastro →
-// protocolo). O plano previa uma coluna "Inicial" (peça pronta), mas o sistema ainda não registra esse
-// momento; o que existe é o aviso "protocolado no Drive, falta o número", mostrado dentro de Protocolo.
+// inicial → protocolo). "Inicial" = fechamento em protocolo_pendente cuja pasta em Pendentes foi lida e não tem
+// PDF "INICIAL - ..." (ver inicial.js). Sem leitura da pasta o cartão fica em Protocolo: o quadro não adivinha.
+// A coluna Inicial ainda não tem limite de dias (o usuário vai definir), então não fica vermelha.
 
 // PROVISÓRIO: limite de dias parado em cada coluna antes de o cartão ficar vermelho. O usuário ainda vai
 // definir os números; até lá valem estes.
@@ -20,6 +21,7 @@ export const COLUNAS = [
   { id: 'contrato',   nome: 'Contrato',         origem: 'lead', etapas: ['aguardando_confirmacao_contrato', 'contrato_enviado', 'aguardando_assinatura'], passo: 'Acompanhar a assinatura' },
   { id: 'ativar',     nome: 'Assinado, ativar', origem: 'lead', etapas: ['assinado'], passo: 'Ativar o contrato' },
   { id: 'cadastro',   nome: 'Cadastro',         origem: 'fechamento', status: 'cadastro_pendente', passo: 'Concluir a ficha do cliente' },
+  { id: 'inicial',    nome: 'Inicial',          origem: 'fechamento', passo: 'Preparar a inicial' },
   { id: 'protocolo',  nome: 'Protocolo',        origem: 'fechamento', status: 'protocolo_pendente', passo: 'Protocolar a ação' },
   { id: 'concluido',  nome: 'Concluído',        origem: 'fechamento', status: 'concluido', passo: null },
 ];
@@ -65,16 +67,24 @@ export function cartaoDoLead(lead, agora, limites = LIMITES_DIAS) {
 
 // Fechamento (onboarding) com as tarefas de protocolo dele. `tarefas`: só as deste fechamento.
 export function cartaoDoFechamento(o, tarefas, agora, limites = LIMITES_DIAS) {
-  const coluna = COLUNA_DO_STATUS[o?.status];
+  let coluna = COLUNA_DO_STATUS[o?.status];
   if (!coluna) return null;
   const protocolos = tarefas.filter(t => t.tipo === 'protocolar' && t.status !== 'cancelada');
   const abertas = protocolos.filter(t => t.status !== 'concluida');
   const noDrive = abertas.filter(t => t.drive_protocolo_detectado_em).length;
+  const semPeca = coluna === 'protocolo' && o.inicial_verificada_em && !o.inicial_total;
+  if (semPeca && abertas.length && abertas.length === protocolos.length && !noDrive) coluna = 'inicial';
   const cadastro = tarefas.find(t => t.tipo === 'cadastro_cliente' && t.status === 'concluida');
   let detalhe = null, passo = COLUNAS.find(c => c.id === coluna).passo, desde = maisRecente(o.fechado_em) || data(o.criado_em);
-  if (coluna === 'protocolo') {
+  if (coluna === 'inicial') {
     desde = data(cadastro?.concluida_em) || desde;
+    detalhe = `${abertas.length} ${abertas.length === 1 ? 'ação' : 'ações'} sem inicial na pasta`;
+  }
+  if (coluna === 'protocolo') {
+    const cadastrado = data(cadastro?.concluida_em) || desde;
+    desde = maisRecente(cadastrado, o.inicial_pronta_em);
     detalhe = protocolos.length ? `${protocolos.length - abertas.length} de ${protocolos.length} ações protocoladas` : 'Sem tarefa de protocolo';
+    if (o.inicial_verificada_em && o.inicial_total) detalhe += ` · ${o.inicial_total} ${o.inicial_total === 1 ? 'inicial' : 'iniciais'} na pasta`;
     if (noDrive) { detalhe += ` · ${noDrive} já no Drive, falta o número`; passo = 'Informar o número do processo'; }
   }
   if (coluna === 'concluido') desde = data(o.atualizado_em) || desde;
@@ -82,7 +92,7 @@ export function cartaoDoFechamento(o, tarefas, agora, limites = LIMITES_DIAS) {
     id: `fechamento:${o.id}`, tipo: 'fechamento', coluna, nome: o.cliente_nome || o.nome || 'Sem nome', valor: o.valor_fechado ?? null,
     detalhe, responsavel: coluna === 'cadastro' ? o.responsavel_cadastro_nome || null : o.responsavel_protocolo_nome || null,
     proximo_passo: passo,
-    link: coluna === 'cadastro' ? `/onboardings/${o.id}` : coluna === 'protocolo' ? `/tarefas?onboarding_id=${o.id}&tipo=protocolar` : (o.cliente_nome ? `/clientes?busca=${encodeURIComponent(o.cliente_nome)}` : null),
+    link: coluna === 'cadastro' ? `/onboardings/${o.id}` : coluna === 'protocolo' || coluna === 'inicial' ? `/tarefas?onboarding_id=${o.id}&tipo=protocolar` : (o.cliente_nome ? `/clientes?busca=${encodeURIComponent(o.cliente_nome)}` : null),
     desde,
   }, agora, limites);
 }

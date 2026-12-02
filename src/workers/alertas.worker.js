@@ -9,6 +9,7 @@ import { reprocessarSincronizacaoCamila } from '../services/reprocessarSyncCamil
 import { reprocessarSincronizacaoDrive } from '../services/reprocessarSyncDrive.js';
 import { verificarTokenGoogle } from '../services/google/verificarToken.js';
 import { detectarProtocolosNoDrive } from '../services/drive/conciliacao.js';
+import { detectarIniciais } from '../services/comercial/inicial.js';
 import { despacharAvisos } from '../services/avisosAcervo.js';
 import { fecharMesSeForPrimeiroDiaUtil } from '../services/relatorioMensal.js';
 import { fecharRelatorio } from '../routes/acervo.js';
@@ -49,6 +50,9 @@ export function criarAlertasWorker() {
     }
     if (job.name === 'detectar-protocolos-drive') {
       await detectarProtocolosNoDrive().catch(err => console.warn('[Drive/Conciliação] Detector falhou:', err.message));
+      await detectarIniciais()
+        .then(r => { if (r.configurado) console.log(`[Comercial/Inicial] ${r.lidas} pasta(s) lida(s), ${r.prontas} com inicial, ${r.falhas} falha(s).`); })
+        .catch(err => console.warn('[Comercial/Inicial] Detector falhou:', err.message));
     }
     if (job.name === 'verificar-token-google') {
       await verificarTokenGoogle();

@@ -8,6 +8,7 @@ import { montarQuadro, LIMITES_DIAS } from '../services/comercial/quadro.js';
 
 const SQL_FECHAMENTOS = `
   SELECT o.id, o.status, o.nome, o.cliente_id, o.valor_fechado, o.fechado_em, o.criado_em, o.atualizado_em,
+         o.inicial_verificada_em, o.inicial_pronta_em, o.inicial_total,
          c.nome AS cliente_nome, uc.nome AS responsavel_cadastro_nome, up.nome AS responsavel_protocolo_nome
     FROM onboardings_contrato o
     LEFT JOIN clientes c ON c.id = o.cliente_id

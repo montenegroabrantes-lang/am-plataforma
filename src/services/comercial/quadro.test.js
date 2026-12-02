@@ -43,16 +43,16 @@ test('fechamento: protocolo conta do cadastro concluído e avisa o que já está
   assert.equal(c.link, '/tarefas?onboarding_id=o2&tipo=protocolar');
 });
 
-test('quadro: sete colunas na ordem, mais parados primeiro, contagem de atrasados', () => {
+test('quadro: oito colunas na ordem, mais parados primeiro, contagem de atrasados', () => {
   const q = montarQuadro({
     agora,
     leads: [{ contact_id: 1, etapa: 'proposta_enviada', proposta_enviada_em: ha(2) }, { contact_id: 2, etapa: 'entregue_manual', entregue_em: ha(9) }, { contact_id: 3, etapa: 'abordado' }],
     fechamentos: [{ id: 'o1', status: 'cadastro_pendente', fechado_em: ha(1) }, { id: 'o2', status: 'concluido', atualizado_em: ha(3) }],
     tarefas: [{ onboarding_id: 'o1', tipo: 'protocolar', status: 'bloqueada' }],
   });
-  assert.deepEqual(q.map(c => [c.id, c.total, c.atrasados]), [['proposta', 2, 1], ['documentos', 0, 0], ['contrato', 0, 0], ['ativar', 0, 0], ['cadastro', 1, 0], ['protocolo', 0, 0], ['concluido', 1, 0]]);
+  assert.deepEqual(q.map(c => [c.id, c.total, c.atrasados]), [['proposta', 2, 1], ['documentos', 0, 0], ['contrato', 0, 0], ['ativar', 0, 0], ['cadastro', 1, 0], ['inicial', 0, 0], ['protocolo', 0, 0], ['concluido', 1, 0]]);
   assert.deepEqual(q[0].cartoes.map(c => c.dias), [9, 2]);
-  assert.equal(q[6].cartoes[0].atrasado, false);
+  assert.equal(q[7].cartoes[0].atrasado, false);
 });
 
 test('proposta sem contato há mais de 30 dias sai do quadro e é contada à parte; outras colunas não têm corte', () => {
@@ -65,4 +65,19 @@ test('proposta sem contato há mais de 30 dias sai do quadro e é contada à par
   assert.equal(q[0].cartoes[0].id, 'lead:2');
   assert.equal(q[2].total, 1);
   assert.equal(q[2].fora_do_quadro, undefined);
+});
+
+test('inicial: só quando a pasta foi lida e não tem peça; sem leitura, peça pronta ou protocolo iniciado fica em Protocolo', () => {
+  const t = [{ tipo: 'cadastro_cliente', status: 'concluida', concluida_em: ha(10) }, { tipo: 'protocolar', status: 'pendente' }];
+  const o = { id: 'o', status: 'protocolo_pendente', fechado_em: ha(40), inicial_verificada_em: ha(0), inicial_total: 0 };
+  const c = cartaoDoFechamento(o, t, agora);
+  assert.deepEqual([c.coluna, c.dias, c.limite_dias, c.atrasado, c.proximo_passo, c.link],
+    ['inicial', 10, null, false, 'Preparar a inicial', '/tarefas?onboarding_id=o&tipo=protocolar']);
+  assert.equal(cartaoDoFechamento({ ...o, inicial_verificada_em: null }, t, agora).coluna, 'protocolo');
+  const pronta = cartaoDoFechamento({ ...o, inicial_total: 2, inicial_pronta_em: ha(3) }, t, agora);
+  assert.deepEqual([pronta.coluna, pronta.dias, pronta.detalhe], ['protocolo', 3, '0 de 1 ações protocoladas · 2 iniciais na pasta']);
+  assert.equal(cartaoDoFechamento(o, [...t, { tipo: 'protocolar', status: 'concluida' }], agora).coluna, 'protocolo');
+  assert.equal(cartaoDoFechamento(o, [{ ...t[1], drive_protocolo_detectado_em: ha(1) }], agora).coluna, 'protocolo');
+  assert.equal(cartaoDoFechamento(o, [], agora).coluna, 'protocolo');
+  assert.equal(cartaoDoFechamento({ ...o, status: 'cadastro_pendente' }, t, agora).coluna, 'cadastro');
 });
