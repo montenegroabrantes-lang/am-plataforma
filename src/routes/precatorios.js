@@ -12,7 +12,7 @@ import {
   grupoExercicio, pendencias, resumoPorGrupo,
 } from '../services/precatorios/regras.js';
 import { criarConsultaFormacao } from '../services/precatorios/formacao.js';
-import { obterAcessoTribunal } from '../services/acessoTribunal.js';
+import { obterAcessoTribunal, extrairIdProcessoPje } from '../services/acessoTribunal.js';
 import { buscarCessoes, cessoesDoAtivo, resumoCessoes, cessaoNaFicha, adotarCessoesDaFicha } from '../services/cessoes/ativos.js';
 import { lerCessao, CAMPOS_EDITAVEIS_CESSAO } from '../services/cessoes/regras.js';
 import { dadosInstrumento } from '../services/cessoes/instrumento.js';
@@ -21,7 +21,7 @@ const SQL_LISTA = (extra = '') => `
   SELECT pr.id, pr.numero, pr.credor_nome, pr.devedor, pr.cliente_id, pr.processo_origem_id, pr.numero_origem,
          pr.regime_especial, pr.exercicio, pr.etapa, pr.valor_requisitado, pr.honorarios_percentual, pr.prioridade,
          pr.habilitacao_ramon, pr.habilitacao_luciano, pr.observacao, pr.criado_em, pr.atualizado_em,
-         pr.pje_acesso, pr.pje_lido_em, pr.pje_classe, pr.pje_orgao, pr.pje_relator,
+         pr.pje_acesso, pr.pje_lido_em, pr.pje_classe, pr.pje_orgao, pr.pje_relator, pr.pje_id_processo,
          ult.data AS ultimo_andamento_em, ult.texto AS ultimo_andamento,
          p.numero AS origem_numero, p.visibilidade AS origem_visibilidade, c.nome AS cliente_nome
     FROM precatorios pr
@@ -33,6 +33,8 @@ const SQL_LISTA = (extra = '') => `
    LIMIT 1000`;
 
 const texto = (v, max) => String(v ?? '').trim().slice(0, max);
+// Precatório do TJPB corre no PJe de 2º grau.
+const PJE_PRECATORIO = { tribunal: 'TJPB', grau: '2' };
 const CAMPOS_EVENTO = ['etapa', 'habilitacao_ramon', 'habilitacao_luciano', 'exercicio', 'regime_especial'];
 
 // Lê e valida os campos enviados. Devolve { erro } ou { dados } só com o que veio no corpo.
@@ -83,6 +85,10 @@ function lerCampos(corpo, { criando }) {
     if (!HABILITACOES.includes(corpo[campo])) return { erro: 'Situação de habilitação inválida.' };
     d[campo] = corpo[campo];
   }
+  // Vínculo direto do PJe de 2º grau: aceita o ID ou a URL dos autos copiada do navegador; guarda só o ID.
+  if (veio('pje_id_processo')) {
+    try { d.pje_id_processo = extrairIdProcessoPje(corpo.pje_id_processo, PJE_PRECATORIO); } catch (e) { return { erro: e.message }; }
+  }
   if (veio('observacao')) d.observacao = texto(corpo.observacao, 2000) || null;
   return { dados: d };
 }
@@ -93,11 +99,13 @@ export function criarPrecatoriosRouter({ banco = db, auditar = registrarAuditori
 
   // A origem restrita não aparece para quem não pode vê-la; o precatório em si continua na lista.
   const apresentar = (linha, user) => {
-    const { origem_visibilidade: vis, ...p } = linha;
+    const { origem_visibilidade: vis, pje_id_processo: idPje, ...p } = linha;
     const pend = pendencias(p, anoAtual());
     if (p.processo_origem_id && !usuarioVeVisibilidade(user, vis)) { p.processo_origem_id = null; p.origem_numero = null; p.numero_origem = null; }
-    // Precatório corre no PJe de 2º grau do TJPB: o botão abre o PJe e copia o número para a pesquisa.
-    return { ...p, grupo: grupoExercicio(p), pendencias: pend, acesso_tribunal: p.numero ? obterAcessoTribunal({ tribunal: 'TJPB', grau: '2' }) : null };
+    // Precatório corre no PJe de 2º grau do TJPB. Com o ID interno (lido pela rotina ou colado na ficha) o botão
+    // abre os autos direto; sem ele, abre o PJe e copia o número para a pesquisa. O ID em si não sai na resposta.
+    const acesso = p.numero || idPje ? obterAcessoTribunal({ ...PJE_PRECATORIO, pje_id_processo: idPje }) : null;
+    return { ...p, grupo: grupoExercicio(p), pendencias: pend, vinculo_pje: Boolean(idPje), acesso_tribunal: acesso };
   };
 
   // Processo de origem pelo número: só vincula o que existe e o que o usuário pode ver.

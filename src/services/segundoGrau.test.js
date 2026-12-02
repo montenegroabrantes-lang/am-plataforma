@@ -88,3 +88,20 @@ test('base: devolve só os números, de precatórios e de recursos ativos', asyn
   assert.deepEqual(res.corpo, { ok: true, precatorios: [P1], recursos: [R1] });
   assert.match(consultas[1], /status = 'ativo'.*em_recurso/);
 });
+
+// 02/12/2026 — vínculo direto: o idProcesso dos autos abertos vai para a ficha; nunca de quem não abriu.
+test('vínculo direto: guarda o idProcesso de quem abriu, descarta o torto e o de quem não abriu', async () => {
+  const c = corpo();
+  c.precatorios[0].pje_id_processo = '1234567';
+  c.precatorios[1].pje_id_processo = '7654321';
+  const d = validarLeitura(c);
+  assert.deepEqual(d.precatorios.map(p => p.pje_id_processo), ['1234567', null]);
+  c.precatorios[0].pje_id_processo = 'javascript:1';
+  assert.equal(validarLeitura(c).precatorios[0].pje_id_processo, null);
+  c.precatorios[0].pje_id_processo = '1234567';
+  const a = ambiente({ fichas: [{ id: 'f1', numero: P1, habilitacao_ramon: 'habilitado' }, { id: 'f2', numero: P2, habilitacao_ramon: 'protocolada' }], processos: [] });
+  await criarGravacaoSegundoGrau(a.conexao, { auditar: a.auditar })({ body: c, integracao: { id: 'chave1' } }, a.res);
+  const acessos = a.chamadas.filter(x => x.sql.startsWith('UPDATE precatorios SET pje_acesso'));
+  assert.match(acessos[0].sql, /pje_id_processo = COALESCE\(\$7, pje_id_processo\)/);
+  assert.deepEqual(acessos.map(x => x.p[6]), ['1234567', null]);
+});

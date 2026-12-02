@@ -6,6 +6,8 @@ import { registrarAuditoria } from '../middleware/auditoria.js';
 
 const NUMERO_CNJ = /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/;
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
+// idProcesso interno do PJe (só dígitos). Vem dos autos abertos pela rotina: abre a ficha direto nos autos.
+const ID_PJE = /^[1-9]\d{0,19}$/;
 export const MAX_PRECATORIOS = 300;
 export const MAX_RECURSOS = 500;
 export const MAX_ANDAMENTOS = 200;
@@ -47,7 +49,8 @@ export function validarLeitura(corpo) {
     if (typeof p.acessivel !== 'boolean') return { erro: `Precatório ${i + 1}: informe "acessivel" (verdadeiro ou falso).` };
     if (numeros.has(`p${numero}`)) continue;
     numeros.add(`p${numero}`);
-    precatorios.push({ numero, acessivel: p.acessivel, classe: texto(p.classe, 80), orgao: texto(p.orgao, 120), relator: texto(p.relator, 120),
+    const idPje = p.acessivel && ID_PJE.test(String(p.pje_id_processo ?? '')) ? String(p.pje_id_processo) : null;
+    precatorios.push({ numero, acessivel: p.acessivel, classe: texto(p.classe, 80), orgao: texto(p.orgao, 120), relator: texto(p.relator, 120), pje_id_processo: idPje,
       andamentos: p.acessivel ? lerAndamentos(p.andamentos) : [] });
   }
   for (const [i, r] of entradaR.entries()) {
@@ -118,8 +121,9 @@ export function criarGravacaoSegundoGrau(conexao, { auditar = registrarAuditoria
           if (!ficha) { ignorados += 1; continue; }
           await tx.execute(
             `UPDATE precatorios SET pje_acesso = $2, pje_lido_em = $3,
-                    pje_classe = COALESCE($4, pje_classe), pje_orgao = COALESCE($5, pje_orgao), pje_relator = COALESCE($6, pje_relator)
-              WHERE id = $1`, [ficha.id, p.acessivel ? 'ok' : 'sem_acesso', dados.executada_em, p.classe, p.orgao, p.relator]);
+                    pje_classe = COALESCE($4, pje_classe), pje_orgao = COALESCE($5, pje_orgao), pje_relator = COALESCE($6, pje_relator),
+                    pje_id_processo = COALESCE($7, pje_id_processo)
+              WHERE id = $1`, [ficha.id, p.acessivel ? 'ok' : 'sem_acesso', dados.executada_em, p.classe, p.orgao, p.relator, p.pje_id_processo ?? null]);
           if (!p.acessivel) { semAcesso += 1; continue; }
           lidos += 1;
           // A rotina roda com o acesso do Dr. Ramon: se os autos abriram, a habilitação dele foi liberada.

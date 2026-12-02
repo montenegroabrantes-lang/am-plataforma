@@ -275,3 +275,28 @@ test('instrumento pela ficha: texto pronto com cliente, precatório e o que falt
   assert.equal((await chamar('GET', `/${PREC}/cessao/${CID}/instrumento`)).status, 404);
   assert.equal((await chamar('GET', `/${PREC}/cessao/${CID}/instrumento`, null, TOKENS.junior)).status, 403);
 });
+
+// 02/12/2026 — frente 4, parte 3: vínculo direto do PJe de 2º grau na ficha.
+test('vínculo PJe: com o ID o botão abre os autos do 2º grau direto; o ID não sai na resposta', async () => {
+  linhas = [linha({ pje_id_processo: '1234567' }), linha({ id: 'b', pje_id_processo: null })];
+  const lista = await chamar('GET', '/');
+  const [com, sem] = lista.corpo.precatorios;
+  assert.equal(com.acesso_tribunal.url, 'https://pjesg.tjpb.jus.br/pje2g/Processo/ConsultaProcesso/Detalhe/listAutosDigitais.seam?idProcesso=1234567');
+  assert.deepEqual([com.acesso_tribunal.direto_aos_autos, com.vinculo_pje, 'pje_id_processo' in com], [true, true, false]);
+  assert.deepEqual([sem.acesso_tribunal.url, sem.acesso_tribunal.direto_aos_autos, sem.vinculo_pje], ['https://pjesg.tjpb.jus.br/pje2g/', false, false]);
+  const ficha = await chamar('GET', `/${PREC}`);
+  assert.equal(ficha.corpo.precatorio.acesso_tribunal.direto_aos_autos, true);
+});
+
+test('vínculo PJe: a ficha aceita o ID ou a URL dos autos do 2º grau; recusa outro endereço; vazio limpa', async () => {
+  await chamar('PATCH', `/${PREC}`, { pje_id_processo: 'https://pjesg.tjpb.jus.br/pje2g/Processo/ConsultaProcesso/Detalhe/listProcessoCompletoAdvogado.seam?id=1234567&ca=abc' });
+  assert.match(execucoes[0].sql, /SET pje_id_processo = \$2, atualizado_em/);
+  assert.equal(execucoes[0].params[1], '1234567');
+  assert.deepEqual(auditoria[0].valorDepois, { pje_id_processo: '1234567' });
+  execucoes.length = 0;
+  assert.equal((await chamar('PATCH', `/${PREC}`, { pje_id_processo: 'https://pje.tjpb.jus.br/pje/Processo/ConsultaProcesso/Detalhe/listAutosDigitais.seam?idProcesso=1' })).status, 400);
+  assert.equal((await chamar('PATCH', `/${PREC}`, { pje_id_processo: 'https://malicioso.invalid/?idProcesso=1' })).status, 400);
+  assert.equal(execucoes.length, 0);
+  await chamar('PATCH', `/${PREC}`, { pje_id_processo: '' });
+  assert.equal(execucoes[0].params[1], null);
+});
