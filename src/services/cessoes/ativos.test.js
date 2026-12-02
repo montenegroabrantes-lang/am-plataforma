@@ -26,7 +26,10 @@ test('cessões do ativo: as do processo e as diretas no precatório, sem repetir
 test('resumo: cessionários, percentual somado (até 100), habilitação pendente e quitada', () => {
   assert.equal(resumoCessoes([]), null);
   const r = resumoCessoes([C({ percentual_cedido: '60' }), C({ id: 'c2', cessionario_nome: 'Beltrano', percentual_cedido: '50', habilitacao: 'deferida' })]);
-  assert.deepEqual(r, { total: 2, cessionarios: ['Fulana', 'Beltrano'], percentual_cedido: 100, habilitacao_pendente: true, quitada: false });
+  const { itens, ...resto } = r;
+  assert.deepEqual(resto, { total: 2, cessionarios: ['Fulana', 'Beltrano'], percentual_cedido: 100, habilitacao_pendente: true, quitada: false });
+  assert.deepEqual(itens[1], { cessionario_nome: 'Beltrano', percentual_cedido: '50', honorarios_percentual: '45.00', habilitacao: 'deferida', valor_face: null, recebido_em: null, recebido_valor: null });
+  assert.equal('cessionario_documento' in itens[0], false);
   assert.equal(resumoCessoes([C({ habilitacao: 'protocolada' })]).habilitacao_pendente, false);
   // Já recebida: não cobra mais a habilitação.
   const paga = resumoCessoes([C({ recebido_em: '2026-12-01' })]);

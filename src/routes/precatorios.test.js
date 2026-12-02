@@ -177,7 +177,9 @@ test('lista: o precatório ganha a etiqueta da cessão do processo de origem; se
   linhas = [linha(), linha({ id: 'b', processo_origem_id: null, origem_numero: null })];
   const r = await chamar('GET', '/');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.corpo.precatorios[0].cessao, { total: 1, cessionarios: ['CESSIONÁRIA EXEMPLO'], percentual_cedido: 100, habilitacao_pendente: true, quitada: false });
+  const { itens, ...resumo } = r.corpo.precatorios[0].cessao;
+  assert.deepEqual(resumo, { total: 1, cessionarios: ['CESSIONÁRIA EXEMPLO'], percentual_cedido: 100, habilitacao_pendente: true, quitada: false });
+  assert.equal(itens.length, 1);
   assert.equal(r.corpo.precatorios[1].cessao, null);
   assert.equal(consultasCessao.length, 1);
 });

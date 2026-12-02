@@ -38,6 +38,11 @@ export function resumoCessoes(cessoes) {
     percentual_cedido: Math.min(100, Math.round(somado * 100) / 100),
     habilitacao_pendente: cessoes.some(c => (c.habilitacao || 'pendente') === 'pendente' && !cessaoQuitada(c)),
     quitada: cessoes.every(cessaoQuitada),
+    // Parte 5 (relatório por cessionário): o necessário para a conta de cada cessão, sem documento nem observação.
+    itens: cessoes.map(c => ({
+      cessionario_nome: c.cessionario_nome, percentual_cedido: c.percentual_cedido, honorarios_percentual: c.honorarios_percentual ?? null,
+      habilitacao: c.habilitacao || 'pendente', valor_face: c.valor_face ?? null, recebido_em: c.recebido_em ?? null, recebido_valor: c.recebido_valor ?? null,
+    })),
   };
 }
 
