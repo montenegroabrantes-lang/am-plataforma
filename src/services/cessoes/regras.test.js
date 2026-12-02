@@ -67,3 +67,9 @@ test('quitada quando há data de recebimento', () => {
   assert.equal(cessaoQuitada({ recebido_em: '2026-12-01' }), true);
   assert.equal(cessaoQuitada({ recebido_em: null }), false);
 });
+
+test('cessão de 100%: a sobra do cedente é zero, nunca zero negativo', () => {
+  const d = divisaoCessao({ valor: 16218.82 });
+  assert.ok(Object.is(d.valores.cedente, 0));
+  assert.ok(Object.is(d.percentuais.cedente, 0));
+});

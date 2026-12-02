@@ -7,7 +7,8 @@ export const HABILITACOES_CESSAO = ['pendente', 'protocolada', 'deferida'];
 export const HONORARIOS_PADRAO = 45;
 export const CEDIDO_PADRAO = 100;
 
-const centavos = n => Math.round(n * 100) / 100;
+// "|| 0" tira o zero negativo (a sobra do cedente em cessão de 100% saía como -0,00).
+const centavos = n => Math.round(n * 100) / 100 || 0;
 
 // Percentual de 0 a 100, com vírgula ou ponto. Nulo quando vazio; `false` quando inválido.
 export function lerPercentual(v) {
