@@ -21,7 +21,7 @@ const CLI = '11111111-1111-4111-8111-111111111111';
 const NUM = '0826410-63.2026.8.15.0000';
 const ORIGEM = '0809017-10.2024.8.15.2001';
 
-let linhas, existente, processo, duplicado, cessoesFalsas, consultasCessao = [], fichaCessao, cessaoDireta;
+let linhas, existente, processo, duplicado, cessoesFalsas, consultasCessao = [], fichaCessao, cessaoDireta, fichaInstrumento;
 const execucoes = [], auditoria = [], inserts = [];
 const banco = {
   async execute(sql, params) { execucoes.push({ sql: sql.replace(/\s+/g, ' ').trim(), params }); },
@@ -37,6 +37,8 @@ const banco = {
   },
   async queryOne(sql) {
     if (sql.includes('SELECT id, processo_origem_id, valor_requisitado FROM precatorios')) return fichaCessao;
+    if (sql.includes('FROM precatorios pr LEFT JOIN processos p ON p.id = pr.processo_origem_id WHERE pr.id')) return fichaInstrumento;
+    if (sql.includes('FROM clientes WHERE id')) { consultasCessao.push(['cliente']); return { nome: 'MARIA EXEMPLO', cpf: '111.111.111-11', cargo: 'Professora', drive_pasta_url: null }; }
     if (sql.includes('FROM cessoes_credito WHERE id')) return cessaoDireta;
     if (sql.includes('FROM segundo_grau_varreduras')) return { executada_em: '2026-11-27T12:00:00Z', precatorios_lidos: 16, precatorios_sem_acesso: 26, recursos_lidos: 40, andamentos_novos: 9 };
     if (sql.includes('FROM processos WHERE numero')) return processo;
@@ -250,4 +252,26 @@ test('ficha ganha origem: a cessão lançada nela passa a pertencer também ao p
   const adocao = execucoes.find(e => /UPDATE cessoes_credito SET processo_id = \$2/.test(e.sql));
   assert.ok(adocao);
   assert.deepEqual(adocao.params, [PREC, PROC]);
+});
+
+// Parte 6: dados para o instrumento de cessão.
+test('instrumento pela ficha: texto pronto com cliente, precatório e o que falta; origem restrita não leva o cliente', async () => {
+  cessaoDireta = { id: CID, precatorio_id: PREC, processo_id: null, cessionario_nome: 'FULANA', percentual_cedido: '100', honorarios_percentual: '40', valor_cessao: null };
+  fichaInstrumento = { numero: NUM, credor_nome: 'MARIA EXEMPLO', devedor: 'Mun. João Pessoa', numero_origem: null, processo_origem_id: null, cliente_id: CLI };
+  const r = await chamar('GET', `/${PREC}/cessao/${CID}/instrumento`);
+  assert.equal(r.status, 200);
+  assert.match(r.corpo.texto, /CEDENTE: MARIA EXEMPLO — CPF 111\.111\.111-11/);
+  assert.match(r.corpo.texto, new RegExp(`PRECATÓRIO NO TJPB: ${NUM.replace(/\./g, '\\.')}`));
+  assert.match(r.corpo.texto, /HONORÁRIOS RESSALVADOS: 40%/);
+  assert.ok(r.corpo.faltando.includes('valor pago ao cedente'));
+  consultasCessao.length = 0;
+  fichaInstrumento = { ...fichaInstrumento, processo_origem_id: PROC, origem_numero: ORIGEM, origem_visibilidade: 'restrito', vara: '1ª Vara' };
+  const restrito = await chamar('GET', `/${PREC}/cessao/${CID}/instrumento`);
+  assert.equal(restrito.status, 200);
+  assert.match(restrito.corpo.texto, /CEDENTE: MARIA EXEMPLO — CPF a completar/);   // nome vem da ficha; CPF do cliente não
+  assert.doesNotMatch(restrito.corpo.texto, /1ª Vara/);
+  assert.equal(consultasCessao.length, 0);
+  cessaoDireta = null;
+  assert.equal((await chamar('GET', `/${PREC}/cessao/${CID}/instrumento`)).status, 404);
+  assert.equal((await chamar('GET', `/${PREC}/cessao/${CID}/instrumento`, null, TOKENS.junior)).status, 403);
 });

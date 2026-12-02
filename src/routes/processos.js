@@ -20,6 +20,7 @@ import { diferenca } from '../utils/auditoriaCampos.js';
 import { filtroVisibilidade, usuarioVeVisibilidade, podeVerProcesso } from '../utils/visibilidade.js';
 import { criarLimiteIA } from '../middleware/limites.js';
 import { lerCessao, divisaoCessao, cessaoQuitada, CAMPOS_EDITAVEIS_CESSAO as CAMPOS_CESSAO } from '../services/cessoes/regras.js';
+import { dadosInstrumento } from '../services/cessoes/instrumento.js';
 // A cessão sai com a conta de quem recebe o quê (sobre o valor de face, quando lançado) e a marca de quitada.
 const comDivisao = c => ({
   ...c,
@@ -536,6 +537,23 @@ processosRouter.patch('/:id/cessao/:cessaoId', apenasMaster, async (req, res) =>
   }).catch(() => {});
 
   res.json({ ok: true, cessao: comDivisao(depois) });
+});
+
+// GET /api/processos/:id/cessao/:cessaoId/instrumento — dados prontos para gerar o instrumento de cessão (Parte 6)
+processosRouter.get('/:id/cessao/:cessaoId/instrumento', apenasMaster, async (req, res) => {
+  if (!uuidValido(req.params.id) || !uuidValido(req.params.cessaoId)) return res.status(400).json({ ok: false, erro: 'Id inválido.' });
+  if (await podeVerProcesso(req.user, req.params.id) !== true) return processoNaoEncontrado(res);
+  const cessao = await db.queryOne(`SELECT * FROM cessoes_credito WHERE id = $1 AND processo_id = $2`, [req.params.cessaoId, req.params.id]);
+  if (!cessao) return res.status(404).json({ ok: false, erro: 'Cessão não encontrada.' });
+  const processo = await db.queryOne(
+    `SELECT p.numero, p.vara, p.polo_passivo, p.situacao_atual, c.nome AS cliente_nome, c.cpf AS cliente_cpf, c.cargo AS cliente_cargo, c.drive_pasta_url
+       FROM processos p LEFT JOIN clientes c ON c.id = p.cliente_id WHERE p.id = $1`, [req.params.id]);
+  const precatorio = await db.queryOne(
+    `SELECT numero FROM precatorios WHERE (processo_origem_id = $1 OR id = $2) AND numero IS NOT NULL ORDER BY criado_em LIMIT 1`,
+    [req.params.id, cessao.precatorio_id]);
+  const cliente = processo?.cliente_nome
+    ? { nome: processo.cliente_nome, cpf: processo.cliente_cpf, cargo: processo.cliente_cargo, drive_pasta_url: processo.drive_pasta_url } : null;
+  res.json({ ok: true, ...dadosInstrumento({ cessao, processo, cliente, precatorio }) });
 });
 
 // DELETE /api/processos/:id/cessao/:cessaoId — remove registro de cessão

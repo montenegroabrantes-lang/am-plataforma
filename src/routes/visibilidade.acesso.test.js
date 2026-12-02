@@ -328,3 +328,21 @@ test('PATCH /processos/:id/cessao/:cessaoId — restrito: Master comum recebe 40
   assert.equal(invalido.status, 400);
   assert.equal((await chamar('PATCH', `/api/processos/${PID}/cessao/${CID}`, T.master01, { criado_por: 'x' })).status, 400);
 });
+
+test('GET /processos/:id/cessao/:cessaoId/instrumento — restrito: Master comum recebe 404 sem dados; Master 01 recebe o texto', async () => {
+  usarBanco([
+    soVisibilidade('restrito'),
+    regra('queryOne', /FROM cessoes_credito WHERE id = \$1 AND processo_id/, { id: CID, processo_id: PID, cessionario_nome: 'FULANA', percentual_cedido: '100', honorarios_percentual: '45' }),
+    regra('queryOne', /FROM processos p LEFT JOIN clientes c/, { numero: NUMERO_SECRETO, vara: '1ª Vara', polo_passivo: 'Estado da Paraíba', situacao_atual: 'sentenca', cliente_nome: 'MARIA', cliente_cpf: '111.111.111-11', cliente_cargo: null, drive_pasta_url: null }),
+    regra('queryOne', /SELECT numero FROM precatorios/, null),
+  ]);
+  const negado = await chamar('GET', `/api/processos/${PID}/cessao/${CID}/instrumento`, T.master);
+  assert.equal(negado.status, 404);
+  assert.ok(!negado.texto.includes(NUMERO_SECRETO));
+  assert.equal((await chamar('GET', `/api/processos/${PID}/cessao/${CID}/instrumento`, T.junior)).status, 403);
+  const ok = await chamar('GET', `/api/processos/${PID}/cessao/${CID}/instrumento`, T.master01);
+  assert.equal(ok.status, 200);
+  assert.match(ok.corpo.texto, /CEDENTE: MARIA — CPF 111\.111\.111-11/);
+  assert.match(ok.corpo.texto, new RegExp(NUMERO_SECRETO.replace(/\./g, '\\.')));
+  assert.equal((await chamar('GET', `/api/processos/x/cessao/${CID}/instrumento`, T.master01)).status, 400);
+});

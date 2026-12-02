@@ -15,6 +15,7 @@ import { criarConsultaFormacao } from '../services/precatorios/formacao.js';
 import { obterAcessoTribunal } from '../services/acessoTribunal.js';
 import { buscarCessoes, cessoesDoAtivo, resumoCessoes, cessaoNaFicha, adotarCessoesDaFicha } from '../services/cessoes/ativos.js';
 import { lerCessao, CAMPOS_EDITAVEIS_CESSAO } from '../services/cessoes/regras.js';
+import { dadosInstrumento } from '../services/cessoes/instrumento.js';
 
 const SQL_LISTA = (extra = '') => `
   SELECT pr.id, pr.numero, pr.credor_nome, pr.devedor, pr.cliente_id, pr.processo_origem_id, pr.numero_origem,
@@ -249,6 +250,28 @@ export function criarPrecatoriosRouter({ banco = db, auditar = registrarAuditori
       [...campos.map(c => dados[c]), req.params.cessaoId, req.params.id]);
     await auditar({ usuarioId: req.user.id, acao: 'editar', entidade: 'cessao_credito', entidadeId: req.params.cessaoId, valorAntes: antes, valorDepois: depois, ip: req._ip });
     res.json({ ok: true, cessao: cessaoNaFicha(depois, ficha.valor_requisitado ?? null) });
+  });
+
+  // Dados prontos para gerar o instrumento de cessão (Parte 6). Vale para a cessão lançada na ficha e
+  // para a herdada do processo de origem — esta só se o usuário pode ver o processo.
+  router.get('/:id/cessao/:cessaoId/instrumento', async (req, res) => {
+    if (!uuidValido(req.params.id) || !uuidValido(req.params.cessaoId)) return res.status(400).json({ ok: false, erro: 'Id inválido.' });
+    const ficha = await banco.queryOne(
+      `SELECT pr.numero, pr.credor_nome, pr.devedor, pr.numero_origem, pr.processo_origem_id, pr.cliente_id,
+              p.numero AS origem_numero, p.vara, p.polo_passivo, p.situacao_atual, p.visibilidade AS origem_visibilidade
+         FROM precatorios pr LEFT JOIN processos p ON p.id = pr.processo_origem_id WHERE pr.id = $1`, [req.params.id]);
+    if (!ficha) return res.status(404).json({ ok: false, erro: 'Precatório não encontrado.' });
+    const veOrigem = Boolean(ficha.processo_origem_id) && usuarioVeVisibilidade(req.user, ficha.origem_visibilidade);
+    const cessao = await banco.queryOne(
+      `SELECT * FROM cessoes_credito WHERE id = $1 AND (precatorio_id = $2 OR ($3::uuid IS NOT NULL AND processo_id = $3::uuid))`,
+      [req.params.cessaoId, req.params.id, veOrigem ? ficha.processo_origem_id : null]);
+    if (!cessao) return res.status(404).json({ ok: false, erro: 'Cessão não encontrada.' });
+    // Origem restrita que o usuário não vê: não leva os dados do cliente (CPF) desse processo.
+    const cliente = ficha.cliente_id && (!ficha.processo_origem_id || veOrigem)
+      ? await banco.queryOne(`SELECT nome, cpf, cargo, drive_pasta_url FROM clientes WHERE id = $1`, [ficha.cliente_id]) : null;
+    const processo = veOrigem ? { numero: ficha.origem_numero, vara: ficha.vara, polo_passivo: ficha.polo_passivo || ficha.devedor, situacao_atual: ficha.situacao_atual } : null;
+    const precatorio = { numero: ficha.numero, credor_nome: ficha.credor_nome, devedor: ficha.devedor, numero_origem: veOrigem ? ficha.origem_numero : ficha.numero_origem };
+    res.json({ ok: true, ...dadosInstrumento({ cessao, processo, cliente, precatorio }) });
   });
 
   router.delete('/:id/cessao/:cessaoId', async (req, res) => {
