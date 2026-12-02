@@ -21,7 +21,7 @@ const CLI = '11111111-1111-4111-8111-111111111111';
 const NUM = '0826410-63.2026.8.15.0000';
 const ORIGEM = '0809017-10.2024.8.15.2001';
 
-let linhas, existente, processo, duplicado;
+let linhas, existente, processo, duplicado, cessoesFalsas, consultasCessao = [];
 const execucoes = [], auditoria = [], inserts = [];
 const banco = {
   async execute(sql, params) { execucoes.push({ sql: sql.replace(/\s+/g, ' ').trim(), params }); },
@@ -30,6 +30,7 @@ const banco = {
     if (sql.includes('FROM precatorio_eventos')) return [{ campo: 'etapa', de: 'autuado', para: 'incluido_orcamento' }];
     if (sql.includes('WHERE a.precatorio_id = $1')) return [{ data: '2026-06-11', texto: 'JUNTADA DE PETIÇÃO DE PETIÇÃO' }];
     if (sql.includes('FROM precatorios pr')) return linhas;
+    if (sql.includes('FROM cessoes_credito')) { consultasCessao.push(params); return cessoesFalsas; }
     throw new Error(`inesperado: ${sql.slice(0, 60)}`);
   },
   async queryOne(sql) {
@@ -70,6 +71,7 @@ beforeEach(() => {
   execucoes.length = 0; auditoria.length = 0; inserts.length = 0;
   linhas = [linha(), linha({ id: 'b', exercicio: null, etapa: 'autuado', valor_requisitado: null })];
   existente = linha(); processo = { id: PROC, cliente_id: CLI, visibilidade: 'normal' }; duplicado = false;
+  cessoesFalsas = []; consultasCessao.length = 0;
 });
 
 test('acesso: só Master', async () => {
@@ -160,4 +162,37 @@ test('lista traz a última leitura do 2º grau; ficha traz os andamentos', async
   assert.deepEqual([lista.corpo.precatorios[0].pje_acesso, lista.corpo.precatorios[0].ultimo_andamento], ['ok', 'JUNTADA DE PETIÇÃO DE PETIÇÃO']);
   const ficha = await chamar('GET', `/${PREC}`);
   assert.deepEqual(ficha.corpo.andamentos, [{ data: '2026-06-11', texto: 'JUNTADA DE PETIÇÃO DE PETIÇÃO' }]);
+});
+
+// Parte 3 da cessão (01/12/2026): o precatório herda a cessão do processo de origem.
+const CESSAO = { id: 'c1', processo_id: PROC, precatorio_id: null, cessionario_nome: 'CESSIONÁRIA EXEMPLO', percentual_cedido: '100.00',
+  honorarios_percentual: '45.00', habilitacao: 'pendente', recebido_em: null, valor_face: null };
+
+test('lista: o precatório ganha a etiqueta da cessão do processo de origem; sem cessão, nulo', async () => {
+  cessoesFalsas = [CESSAO];
+  linhas = [linha(), linha({ id: 'b', processo_origem_id: null, origem_numero: null })];
+  const r = await chamar('GET', '/');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.corpo.precatorios[0].cessao, { total: 1, cessionarios: ['CESSIONÁRIA EXEMPLO'], percentual_cedido: 100, habilitacao_pendente: true, quitada: false });
+  assert.equal(r.corpo.precatorios[1].cessao, null);
+  assert.equal(consultasCessao.length, 1);
+});
+
+test('lista: origem restrita não leva a cessão para o Master comum', async () => {
+  cessoesFalsas = [CESSAO];
+  linhas = [linha({ origem_visibilidade: 'restrito' })];
+  await chamar('GET', '/');
+  assert.deepEqual(consultasCessao[0][0], []);
+  const r = await chamar('GET', '/', null, TOKENS.master01);
+  assert.equal(r.corpo.precatorios[0].cessao.total, 1);
+});
+
+test('ficha: devolve as cessões com a divisão sobre o valor requisitado', async () => {
+  cessoesFalsas = [CESSAO];
+  const r = await chamar('GET', `/${PREC}`);
+  assert.equal(r.status, 200);
+  assert.equal(r.corpo.cessoes.length, 1);
+  assert.equal(r.corpo.cessoes[0].divisao_sobre, 'valor_requisitado');
+  assert.deepEqual(r.corpo.cessoes[0].divisao.valores, { total: 1000, honorarios: 450, cessionario: 550, cedente: 0 });
+  assert.equal(r.corpo.precatorio.cessao.habilitacao_pendente, true);
 });

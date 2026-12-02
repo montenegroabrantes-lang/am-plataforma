@@ -6,6 +6,7 @@
 import { registrarAuditoria } from '../../middleware/auditoria.js';
 import { filtroVisibilidade } from '../../utils/visibilidade.js';
 import { obterAcessoTribunal } from '../acessoTribunal.js';
+import { buscarCessoes, marcarFaixas } from '../cessoes/ativos.js';
 
 const NUMERO_CNJ = /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/;
 // Precatório do TJPB corre no 2º grau: o número termina em 8.15.0000.
@@ -182,7 +183,16 @@ export function criarConsultaFormacao(conexao) {
       const precatorios = montarFaixa(PASSOS_PRECATORIO, itens);
       precatorios.push({ chave: 'aguardando_numero', nome: 'Assinado, sem número', quem: 'Tribunal', total: semNumero.length,
         itens: semNumero.map(f => ({ precatorio_id: f.precatorio_id, processo_id: f.processo_id, numero: f.numero, cliente_nome: f.cliente_nome, local: null, observacao: null, concluso: null, dias_parado: null })) });
-      return res.json({ ok: true, lida_em: varredura?.executada_em || null, precatorios, rpv: montarFaixa(PASSOS_RPV, itensDeRpv(itens)), alvaras: montarFaixa(PASSOS_ALVARA, itens), alvaras_pagos_30d: pagos?.total || 0 });
+      const rpv = montarFaixa(PASSOS_RPV, itensDeRpv(itens));
+      const alvaras = montarFaixa(PASSOS_ALVARA, itens);
+      // Cessão de crédito: cada item herda a do seu processo (e a lançada direto no precatório).
+      // Os processos já passaram pelo filtro de visibilidade acima.
+      const cessoes = await buscarCessoes(conexao, {
+        processos: [...itens.map(i => i.processo_id), ...semNumero.map(f => f.processo_id)],
+        precatorios: semNumero.map(f => f.precatorio_id),
+      });
+      marcarFaixas([precatorios, rpv, alvaras], cessoes);
+      return res.json({ ok: true, lida_em: varredura?.executada_em || null, precatorios, rpv, alvaras, alvaras_pagos_30d: pagos?.total || 0 });
     } catch (err) {
       console.error('[Precatórios] Falha ao montar as faixas:', err.message);
       return res.status(500).json({ ok: false, erro: 'Não foi possível carregar os precatórios em formação.' });

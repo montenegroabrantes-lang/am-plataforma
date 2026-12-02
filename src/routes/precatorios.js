@@ -13,6 +13,7 @@ import {
 } from '../services/precatorios/regras.js';
 import { criarConsultaFormacao } from '../services/precatorios/formacao.js';
 import { obterAcessoTribunal } from '../services/acessoTribunal.js';
+import { buscarCessoes, cessoesDoAtivo, resumoCessoes, cessaoNaFicha } from '../services/cessoes/ativos.js';
 
 const SQL_LISTA = (extra = '') => `
   SELECT pr.id, pr.numero, pr.credor_nome, pr.devedor, pr.cliente_id, pr.processo_origem_id, pr.numero_origem,
@@ -114,6 +115,9 @@ export function criarPrecatoriosRouter({ banco = db, auditar = registrarAuditori
     const q = texto(req.query.q, 100);
     if (q) { params.push(`%${q}%`); extra = ` AND (pr.credor_nome ILIKE $1 OR pr.numero ILIKE $1 OR pr.devedor ILIKE $1 OR pr.numero_origem ILIKE $1)`; }
     const lista = (await banco.query(SQL_LISTA(extra), params)).map(l => apresentar(l, req.user));
+    // Cessão: depois de `apresentar`, que já tirou a origem restrita de quem não pode vê-la.
+    const cessoes = await buscarCessoes(banco, { processos: lista.map(p => p.processo_origem_id), precatorios: lista.map(p => p.id) });
+    for (const p of lista) p.cessao = resumoCessoes(cessoesDoAtivo(cessoes, { processo_id: p.processo_origem_id, precatorio_id: p.id }));
     // Última leitura do PJe de 2º grau (rotina /varredura-2grau), para a tela dizer de quando são os andamentos.
     const leitura = await banco.queryOne(
       `SELECT executada_em, precatorios_lidos, precatorios_sem_acesso, recursos_lidos, andamentos_novos
@@ -134,7 +138,13 @@ export function criarPrecatoriosRouter({ banco = db, auditar = registrarAuditori
         WHERE e.precatorio_id = $1 ORDER BY e.criado_em DESC LIMIT 100`, [req.params.id]);
     const andamentos = await banco.query(
       `SELECT a.data, a.texto FROM precatorio_andamentos a WHERE a.precatorio_id = $1 ORDER BY a.data DESC, a.criado_em DESC LIMIT 300`, [req.params.id]);
-    res.json({ ok: true, precatorio: apresentar(linha, req.user), eventos, andamentos });
+    const precatorio = apresentar(linha, req.user);
+    const doAtivo = cessoesDoAtivo(
+      await buscarCessoes(banco, { processos: [precatorio.processo_origem_id], precatorios: [precatorio.id] }),
+      { processo_id: precatorio.processo_origem_id, precatorio_id: precatorio.id });
+    precatorio.cessao = resumoCessoes(doAtivo);
+    const cessoes = doAtivo.map(c => cessaoNaFicha(c, precatorio.valor_requisitado ?? null));
+    res.json({ ok: true, precatorio, eventos, andamentos, cessoes });
   });
 
   router.post('/', async (req, res) => {

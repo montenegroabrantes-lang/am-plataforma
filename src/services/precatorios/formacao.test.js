@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { montarFaixa, PASSOS_PRECATORIO, PASSOS_ALVARA, BLOCO_INTIMACAO_ALVARA, ehAssinaturaDePrecatorio, ehAlvaraPago,
-  numeroPrecatorioValido, registrarAssinados, criarGravacaoNumeros, mesmoCredor, PASSOS_RPV, itensDeRpv, BLOCO_MISTO_SEM_PAGAMENTO } from './formacao.js';
+  numeroPrecatorioValido, registrarAssinados, criarGravacaoNumeros, mesmoCredor, PASSOS_RPV, itensDeRpv, BLOCO_MISTO_SEM_PAGAMENTO, criarConsultaFormacao } from './formacao.js';
 import { validarVarredura } from '../despachos.js';
 import { aplicarPrecatorioSemNumero } from '../../db/migracoes/precatorioSemNumero.js';
 import { pendencias } from './regras.js';
@@ -161,4 +161,27 @@ test('faixa do RPV: expedir no cartório ou concluso, sem pagamento e depósito 
   assert.deepEqual(g.map(p => p.total), [0, 0, 1, 1, 1]);
   assert.equal(montarFaixa(PASSOS_RPV, [item('z', 'Determinar RPV', 'gabinete')])[0].total, 1);
   assert.deepEqual(f[3].itens.map(i => i.numero).sort(), ['d', 'f']);
+});
+
+test('faixas: o item ganha a etiqueta da cessão do seu processo (Parte 3 da cessão)', async () => {
+  const consultas = [];
+  const conexao = {
+    queryOne: async sql => (sql.includes('FROM despachos_varreduras ORDER BY') ? { id: 'v1', executada_em: '2026-12-01T18:00:00Z' } : { total: 0 }),
+    query: async (sql, params) => {
+      if (sql.includes('FROM despachos_itens')) return [
+        { processo_id: 'p1', numero: '0800001-00.2025.8.15.2001', cliente_nome: 'A', bloco: 'Expedir RPV', folha: 'cartorio', dias_parado: 3 },
+        { processo_id: 'p2', numero: '0800002-00.2025.8.15.2001', cliente_nome: 'B', bloco: 'Expedir RPV', folha: 'cartorio', dias_parado: 1 },
+      ];
+      if (sql.includes('WHERE pr.numero IS NULL')) return [];
+      if (sql.includes('FROM cessoes_credito')) { consultas.push(params); return [{ id: 'c1', processo_id: 'p1', precatorio_id: null, cessionario_nome: 'Fulana', percentual_cedido: '100', habilitacao: 'pendente', recebido_em: null }]; }
+      throw new Error(`inesperado: ${sql.slice(0, 50)}`);
+    },
+  };
+  let corpo;
+  await criarConsultaFormacao(conexao)({ user: { perfil: 'master' } }, { json: c => { corpo = c; }, status: () => ({ json: c => { corpo = c; } }) });
+  assert.equal(corpo.ok, true, corpo.erro);
+  const itens = corpo.rpv.flatMap(p => p.itens);
+  assert.equal(itens.find(i => i.processo_id === 'p1').cessao.cessionarios[0], 'Fulana');
+  assert.equal(itens.find(i => i.processo_id === 'p2').cessao, null);
+  assert.deepEqual(consultas[0][0].sort(), ['p1', 'p2']);
 });
