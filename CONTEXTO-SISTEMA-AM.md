@@ -4835,4 +4835,5 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 - **Camila `d119cb4`:** roteiro da consulta processual e a apresentação padronizada usam "Clara" no modo processual (`normalizarIdentidade(texto, { modo })`); o auditor aceita "Sou Clara" nesse modo. test:safe OK; continuidade 389/389.
 - **Digisac:** departamento `f29ccc99` renomeado de "CAMILA - PENDÊNCIAS PROCESSUAIS" para **"CLARA - PENDÊNCIAS"** (mesmo ID). Conferido: a Camila continua respondendo nele e fora do modo processual, como antes.
 - **Site `fd478b7`:** a aba Estimativas > Processual saiu (a tela `/clara` a substitui). Estimativas ficou só Master no menu; o júnior e os links antigos (`?aba=processual`) são levados para `/clara` (`estimativasVaiParaClara` em `src/lib/permissoes.mjs`). 186/186 testes e build OK. Não conferido no navegador com login.
-- **Pendente:** vitrine da tela de entrada sem cartão da Clara (um cartão novo exige demonstração animada própria em `VitrineV2.jsx`). Etapa 3 (separar o código da Clara) não iniciada.
+- **Vitrine, site `8ecf7d7`:** cartão "Clara" na tela de entrada (`novidadesV2.mjs`, 7 recursos) com demonstração `DemoClara` em `VitrineV2.jsx`. Conferido em prévia local e no ar. 186/186 e build OK.
+- **Pendente:** etapa 3 (separar o código da Clara) não iniciada.
