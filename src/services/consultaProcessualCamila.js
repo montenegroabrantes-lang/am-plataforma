@@ -82,6 +82,9 @@ const FRASES = {
   cumprimento: 'está na fase de cumprimento de sentença, em que se cobra da Fazenda Pública o que foi reconhecido',
 };
 
+// Texto aprovado pelo usuário em 02/12/2026 para a etapa não reconhecida.
+const ETAPA_GERAL = 'está em andamento e segue o curso normal';
+
 const RESULTADO = { procedente: 'julgado procedente', procedente_em_parte: 'julgado procedente em parte' };
 
 function fraseDaEtapa({ fase, resultado }) {
@@ -116,6 +119,9 @@ export function resumirProcesso(processo, movimentacoes = []) {
   if (a.recursoJulgado) return { ...base, motivo: 'resultado_recurso' };
   if (a.resultado === 'desfavoravel') return { ...base, motivo: 'resultado_sentenca' };
   const etapa = fraseDaEtapa(a);
+  // 02/12/2026 (etapa 4 do plano Camila e Clara): processo só com andamentos de rotina (juntada,
+  // publicação, decurso de prazo), sem etapa reconhecida, recebe o texto geral aprovado pelo usuário.
+  if (!etapa && a.fase === null) return { ...base, encaminhar: false, etapa: ETAPA_GERAL, fase: 'em_andamento' };
   if (!etapa) return { ...base, motivo: a.fase === 'sentenca' ? 'resultado_sentenca' : 'etapa_indefinida' };
   return { ...base, encaminhar: false, etapa, fase: a.fase };
 }

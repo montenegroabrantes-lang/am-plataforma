@@ -185,3 +185,26 @@ test('consulta pelo contato do Digisac', async () => {
   assert.equal(r.texto, undefined);
   assert.equal((await consultarProcessoParaCamila({ contactId: 'outro' }, banco)).encontrado, false);
 });
+
+test('etapa não reconhecida: texto geral aprovado, sem encaminhar à equipe', () => {
+  const movs = [
+    { data_movimentacao: '2026-10-01T12:00:00Z', texto: 'Juntada de Petição de petição' },
+    { data_movimentacao: '2026-10-20T12:00:00Z', texto: 'Publicado Expediente em 20/10/2026.' },
+    { data_movimentacao: '2026-11-05T12:00:00Z', texto: 'Decurso de Prazo' },
+  ];
+  const resumo = resumirProcesso({ numero: '0800000-00.2025.8.15.2001', tribunal: 'TJPB', situacao_atual: null }, movs);
+  assert.equal(resumo.encaminhar, false);
+  assert.equal(resumo.etapa, 'está em andamento e segue o curso normal');
+  assert.equal(montarTextoCliente({ nome: 'MARIA DA SILVA', resumo }),
+    'Maria, sou Clara, assistente da Abrantes & Montenegro. O seu processo está em andamento e segue o curso normal. O último andamento registrado é de 05/11/2026. Qualquer novidade, avisamos por aqui.');
+});
+
+test('etapa não reconhecida não abre exceção para pagamento, arquivamento, sentença sem resultado ou tribunal desatualizado', () => {
+  const rotina = { data_movimentacao: '2026-10-01T12:00:00Z', texto: 'Juntada de Petição de petição' };
+  const base = { numero: '0800000-00.2025.8.15.2001', tribunal: 'TJPB', situacao_atual: null };
+  assert.equal(resumirProcesso(base, [rotina, { data_movimentacao: '2026-10-02T12:00:00Z', texto: 'Expedição de RPV' }]).motivo, 'pagamento');
+  assert.equal(resumirProcesso(base, [rotina, { data_movimentacao: '2026-10-02T12:00:00Z', texto: 'Arquivado definitivamente' }]).motivo, 'arquivamento');
+  assert.equal(resumirProcesso({ ...base, situacao_atual: 'sentenca_proferida' }, [rotina]).motivo, 'resultado_sentenca');
+  assert.equal(resumirProcesso({ ...base, tribunal: 'TJPE', sync_status: 'erro' }, [rotina]).motivo, 'andamentos_desatualizados');
+  assert.equal(resumirProcesso(base, []).motivo, 'sem_andamentos');
+});

@@ -4844,3 +4844,10 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 - **Fronteira:** `tests/clara-fronteira.test.js` (8 testes) impede a pasta `clara/` de importar regra de vendas. test:safe OK; continuidade 397/397. Deploy SUCCESS, sem erro no log.
 - **Segunda parte, Camila `7225311`:** `tratarPendenciaAberta` e `atenderConversa` em `clara/atendimento.js`; roteiro da IA em `clara/roteiro.js` (mesmo hash). `server.js` em 3.369 linhas; 12 testes de fronteira; continuidade 401/401. Deploy SUCCESS, sem erro no log. A etapa 3a está concluída.
 - **Falta:** 3b (serviço próprio na Railway), que depende de decisão do usuário. Nada mudou no AM nesta etapa.
+
+### 02/12/2026 — Camila e Clara, etapa 4 (primeira entrega): a Clara responde mais sozinha (PUBLICADO)
+
+- **Medição (só leitura):** de 441 clientes com processo ativo, o AM responde sozinho a 201; 162 estão em fase de pagamento (seguem para a equipe, por regra); 26 caíam em `etapa_indefinida`; 23 não têm andamentos (19 do TJPE). Dos 65 contatos com status escrito à mão na Camila, 61 têm mais de 90 dias, e em 40 de 44 o AM tem andamento mais novo.
+- **Backend (aprovado pelo usuário):** `resumirProcesso` deixa de encaminhar quando a etapa não é reconhecida (`a.fase === null`) e devolve o texto geral aprovado, "está em andamento e segue o curso normal". Pagamento, arquivamento, resultado de recurso ou de sentença, sem andamentos e tribunal desatualizado continuam indo para a equipe. 2 testes novos.
+- **Camila (aprovado pelo usuário):** `responderPeloAmSeStatusVencido` em `clara/atendimento.js`. Status publicado à mão com 30 dias ou mais não passa na frente do AM: se o AM acha o cliente e tem texto, a Clara envia esse texto (sem IA). Se não, segue como antes, sem pedir CPF. `CLARA_STATUS_VALIDADE_DIAS` muda o prazo; `0` desliga. Registro em `reconsultas_log` com tipo `status_vencido_am`.
+- **Pendente:** o AM não recebe andamentos do TJPE (19 clientes sem andamento); a investigar.
