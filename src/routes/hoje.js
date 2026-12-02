@@ -1,13 +1,14 @@
 // /api/hoje — tela inicial da versão 2.0 (etapa 4). O GET é só leitura: junta o que pede ação agora.
 // A única escrita é POST /prazos/:id/cumprir: a pessoa confirma a baixa de um prazo que tem petição juntada.
 // Master vê a fila do escritório (ou só a própria, com ?de=minhas). Júnior vê só as próprias tarefas,
-// sem a folha de assinaturas, sem as decisões e sem os painéis de Comercial e Precatórios.
+// sem a folha de assinaturas, sem as decisões, sem os painéis de Comercial e Precatórios e sem o aviso de recursos baixados.
 import { Router } from 'express';
 import { db } from '../db/index.js';
 import { ehMaster } from '../middleware/perfilJunior.js';
 import { filtroVisibilidade } from '../utils/visibilidade.js';
 import { montarHoje, DIAS_DECISAO } from '../services/hoje/fila.js';
 import { pendencias } from '../services/precatorios/regras.js';
+import { recursosComBaixa } from '../services/segundoGrau.js';
 import { avaliarTarefas } from '../services/prazos/baixa.js';
 import { registrarAuditoria } from '../middleware/auditoria.js';
 import { uuidValido } from '../utils/validacao.js';
@@ -39,7 +40,7 @@ export function criarHojeRouter({ banco = db, agora = () => new Date(), auditar 
     // Prazos com petição juntada depois da publicação ganham a sugestão de baixa (só leitura).
     const avaliacoes = await avaliarTarefas({ banco, tarefas: tarefas.filter(t => t.tipo === 'prazo'), hoje: agora() });
 
-    let assinaturas = [], publicacoes = [], comercial = null, precatorios = null;
+    let assinaturas = [], publicacoes = [], comercial = null, precatorios = null, recursosBaixados = null;
     if (master) {
       assinaturas = await banco.query(
         `SELECT i.id, i.observacao, i.local, p.numero AS processo_numero, c.nome AS cliente_nome
@@ -67,10 +68,12 @@ export function criarHojeRouter({ banco = db, agora = () => new Date(), auditar 
       const conta = tipo => lista.filter(p => pendencias(p, ano).some(d => d.tipo === tipo)).length;
       precatorios = { total: lista.length, habilitacao: conta('habilitacao'), habilitacao_conferir: conta('habilitacao_conferir'),
         sem_decisao: conta('sem_decisao'), exercicio_vencido: conta('exercicio_vencido'), sem_origem: conta('origem') };
+      // Recursos já baixados pelo tribunal e ainda "em recurso" no AM: aviso para rever a situação (só leitura).
+      recursosBaixados = await recursosComBaixa(banco, vis);
     }
 
     res.json({ ok: true, escopo: soMinhas ? 'minhas' : 'todas', pode_ver_todas: master,
-      ...montarHoje({ tarefas, assinaturas, publicacoes, agora: agora(), avaliacoes }), comercial, precatorios });
+      ...montarHoje({ tarefas, assinaturas, publicacoes, agora: agora(), avaliacoes }), comercial, precatorios, recursos_baixados: recursosBaixados });
   });
 
   // Confirma a baixa de UM prazo que tem petição juntada depois da publicação. Master (respeitando o

@@ -27,6 +27,7 @@ const banco = {
     if (sql.includes('FROM precatorios')) return [
       { etapa: 'incluido_orcamento', exercicio: 2027, habilitacao_ramon: 'habilitado', habilitacao_luciano: 'pendente', processo_origem_id: null },
       { etapa: 'autuado', exercicio: null, habilitacao_ramon: 'protocolada', habilitacao_luciano: 'habilitado', processo_origem_id: 'x' }];
+    if (sql.includes("m.origem = 'pje_2g'")) return [{ processo_id: 'r1', processo_numero: '0800002-22.2024.8.15.2001', cliente_nome: 'Fulana', baixa_em: '2026-10-14' }];
     throw new Error(`inesperado: ${sql.slice(0, 60)}`);
   },
 };
@@ -51,6 +52,12 @@ test('Master: fila do escritório com os quatro grupos e os painéis', async () 
   assert.deepEqual([corpo.escopo, corpo.pode_ver_todas], ['todas', true]);
   assert.deepEqual(corpo.comercial, { cadastro: { total: 0, dias_medio: null }, protocolo: { status: 'protocolo_pendente', total: 21, dias_medio: 47 } });
   assert.deepEqual(corpo.precatorios, { total: 2, habilitacao: 1, habilitacao_conferir: 1, sem_decisao: 1, exercicio_vencido: 0, sem_origem: 1 });
+  assert.deepEqual(corpo.recursos_baixados, [{ processo_id: 'r1', processo_numero: '0800002-22.2024.8.15.2001', cliente_nome: 'Fulana', baixa_em: '2026-10-14' }]);
+  const baixados = consultas.find(c => c.sql.includes("m.origem = 'pje_2g'"));
+  assert.match(baixados.sql, /p\.status = 'ativo' AND p\.situacao_atual = ANY\(\$1\)/);
+  assert.match(baixados.sql, /baixa definitiva/);
+  assert.match(baixados.sql, /p\.visibilidade = 'normal'/);
+  assert.deepEqual(baixados.params, [['em_recurso', 'em_segundo_grau', 'aguardando_baixa']]);
   const tarefas = consultas.find(c => c.sql.includes('FROM tarefas t'));
   assert.doesNotMatch(tarefas.sql, /atribuido_a = \$1/);
   assert.match(tarefas.sql, /p\.visibilidade = 'normal'/);
@@ -69,7 +76,7 @@ test('Júnior: só as próprias tarefas; nada de assinaturas, decisões, Comerci
   assert.equal(consultas.length, 1);
   assert.deepEqual(consultas[0].params, ['j1']);
   assert.deepEqual(corpo.resumo.map(c => c.total), [1, 0, 0, 0]);
-  assert.deepEqual([corpo.escopo, corpo.pode_ver_todas, corpo.comercial, corpo.precatorios], ['minhas', false, null, null]);
+  assert.deepEqual([corpo.escopo, corpo.pode_ver_todas, corpo.comercial, corpo.precatorios, corpo.recursos_baixados], ['minhas', false, null, null, null]);
 });
 
 test('só leitura', async () => {

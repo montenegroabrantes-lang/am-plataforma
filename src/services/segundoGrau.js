@@ -78,6 +78,27 @@ export function criarBaseSegundoGrau(conexao) {
   };
 }
 
+// Recursos que o tribunal já baixou: processo ativo ainda marcado "em recurso" cujo andamento mais recente do
+// 2º grau é "baixa definitiva" (nenhum andamento do 2º grau em dia posterior). Só leitura: é o aviso da tela Hoje
+// para o escritório rever a situação; nada muda sozinho. `vis` é o filtro de visibilidade (" AND ..." ou vazio).
+export const SITUACOES_RECURSO = ['em_recurso', 'em_segundo_grau', 'aguardando_baixa'];
+export async function recursosComBaixa(conexao, vis = '') {
+  return conexao.query(
+    `SELECT p.id AS processo_id, p.numero AS processo_numero, c.nome AS cliente_nome,
+            to_char(b.baixa, 'YYYY-MM-DD') AS baixa_em
+       FROM processos p
+       LEFT JOIN clientes c ON c.id = p.cliente_id
+       JOIN LATERAL (SELECT MAX((m.data_movimentacao AT TIME ZONE 'America/Sao_Paulo')::date) AS baixa
+                       FROM movimentacoes m
+                      WHERE m.processo_id = p.id AND m.origem = 'pje_2g' AND m.texto ILIKE '%baixa definitiva%') b ON b.baixa IS NOT NULL
+      WHERE p.status = 'ativo' AND p.situacao_atual = ANY($1)
+        AND NOT EXISTS (SELECT 1 FROM movimentacoes d
+                         WHERE d.processo_id = p.id AND d.origem = 'pje_2g'
+                           AND (d.data_movimentacao AT TIME ZONE 'America/Sao_Paulo')::date > b.baixa)
+        ${vis}
+      ORDER BY b.baixa, p.numero`, [SITUACOES_RECURSO]);
+}
+
 export function criarGravacaoSegundoGrau(conexao, { auditar = registrarAuditoria } = {}) {
   return async (req, res) => {
     const dados = validarLeitura(req.body);
