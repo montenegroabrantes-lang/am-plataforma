@@ -6,6 +6,7 @@ import { registrarAuditoria } from '../middleware/auditoria.js';
 import { autenticar }         from '../middleware/auth.js';
 import { emailTentadoParaLog } from '../utils/auditoriaCampos.js';
 import { exigirOrigemExplicita } from '../middleware/origem.js';
+import { origensFrontend }      from '../utils/origensFrontend.js';
 import { CONTA_SERVICO_EMAIL }   from '../oauth/escopos.js';
 import {
   abrirSessao, renovarSessao, revogarFamilia, revogarSessoesDoUsuario, derrubarSessoes,
@@ -229,7 +230,7 @@ authRouter.post('/2fa/setup', autenticar, iniciarSetup2fa);
 // Compatibilidade com o frontend anterior (que chamava GET) durante a publicação: só atende se o
 // Origin do frontend vier explícito (XHR/fetch dele); <img>/navegação de outro site não mandam
 // Origin num GET e são recusados. Remover depois que o frontend novo estiver no ar.
-authRouter.get('/2fa/setup', autenticar, exigirOrigemExplicita(process.env.FRONTEND_URL || 'http://localhost:3000'), iniciarSetup2fa);
+authRouter.get('/2fa/setup', autenticar, exigirOrigemExplicita(origensFrontend()), iniciarSetup2fa);
 
 // POST /api/auth/2fa/ativar
 authRouter.post('/2fa/ativar', autenticar, async (req, res) => {

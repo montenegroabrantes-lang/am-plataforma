@@ -81,6 +81,7 @@ import { limitesPorIpAtivos }  from './utils/tentativasLogin.js';
 import { tratadorGlobalDeErros } from './middleware/erros.js';
 import { auditoriaRouter } from './routes/auditoria.js';
 import { migrarAuditoriaAutor, protegerAuditoria } from './db/auditoriaMigracao.js';
+import { origensFrontend } from './utils/origensFrontend.js';
 import { exigirOrigemConfiavel } from './middleware/origem.js';
 import { montarUrlencodedOauth } from './middleware/parsersOauth.js';
 import { limiteMcp, limiteIntegracoes, limiteOauthToken, limiteOauthRegistro } from './middleware/limites.js';
@@ -98,7 +99,7 @@ app.set('trust proxy', saltosProxy > 0 ? saltosProxy : 1);
 app.disable('x-powered-by');
 app.use(cabecalhosSeguranca());
 
-const allowedOrigin = process.env.FRONTEND_URL || 'http://localhost:3000';
+const allowedOrigin = origensFrontend();
 if (!process.env.FRONTEND_URL) {
   console.warn('[WARN] FRONTEND_URL não definida — usando localhost. Defina em produção.');
 }

@@ -1,7 +1,10 @@
 // Roda dentro da página do AM, com a sessão de quem está logado (cookie do AM).
 // Pergunta ao AM se há consulta a fazer; se houver, pede ao fundo.js que consulte o DataJud por esta
 // máquina e devolve as respostas ao AM. Sem login, sem tarefa ou com outra máquina já fazendo: não faz nada.
-const API = 'https://am-plataforma-production.up.railway.app/api/datajud-navegador';
+// No endereço novo usa o servidor do mesmo domínio (o cookie de login é dele).
+const SERVIDOR = location.hostname === 'sistema.abrantesemontenegro.com.br'
+  ? 'https://api.abrantesemontenegro.com.br' : 'https://am-plataforma-production.up.railway.app';
+const API = `${SERVIDOR}/api/datajud-navegador`;
 const INTERVALO_MS = 30 * 60 * 1000;
 let ocupado = false;
 
