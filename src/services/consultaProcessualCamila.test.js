@@ -21,7 +21,7 @@ test('procedente e procedente em parte podem ser informados', () => {
   const r1 = resumirProcesso(proc(), [mov('2026-05-01', 'Conclusos para julgamento'), mov('2026-06-01', 'Julgado procedente o pedido')]);
   assert.equal(r1.encaminhar, false);
   assert.match(r1.etapa, /julgado procedente$/);
-  assert.match(montarTextoCliente({ nome: 'ANA', resumo: { ...r1, ultimoAndamentoEm: '01/06/2026' } }), /^Ana, sou Camila, assistente da Abrantes & Montenegro\. O seu processo já tem sentença, com o pedido julgado procedente\./);
+  assert.match(montarTextoCliente({ nome: 'ANA', resumo: { ...r1, ultimoAndamentoEm: '01/06/2026' } }), /^Ana, sou Clara, assistente da Abrantes & Montenegro\. O seu processo já tem sentença, com o pedido julgado procedente\./);
   const r2 = resumirProcesso(proc(), [mov('2026-06-01', 'Procedência em Parte')]);
   assert.match(r2.etapa, /procedente em parte/);
 });
@@ -81,7 +81,7 @@ test('situação cadastrada à mão complementa os andamentos', () => {
 test('texto ao cliente: Fazenda Pública, sem valor, sem exclamação, convite aos outros processos', () => {
   const texto = montarTextoCliente({ nome: 'MARIA EROCLEIDE ARRUDA', outrosProcessos: 3,
     resumo: { numero: '0861312-58.2023.8.15.2001', etapa: 'está com o juiz para a sentença, antes da resposta da Fazenda Pública', ultimoAndamentoEm: '29/05/2026' } });
-  assert.match(texto, /^Maria, sou Camila/);
+  assert.match(texto, /^Maria, sou Clara/);
   assert.match(texto, /Fazenda Pública/);
   assert.match(texto, /O seu processo mais antigo em andamento está com o juiz/);
   assert.doesNotMatch(texto, /\d{7}-\d{2}/);

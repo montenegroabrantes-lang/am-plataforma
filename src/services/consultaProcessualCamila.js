@@ -127,9 +127,11 @@ const primeiroNome = nome => {
 
 // O número do processo nunca vai no texto (11/11/2026): se o cliente pedir, a Camila passa
 // à equipe jurídica. Com mais de um processo em andamento, diz que é o mais antigo.
+// 02/12/2026 (plano Camila e Clara, etapa 2): o atendimento a quem já é cliente se apresenta como
+// Clara. Texto aprovado pelo usuário: "Sou Clara, assistente da Abrantes & Montenegro."
 export function montarTextoCliente({ nome, resumo, outrosProcessos = 0 }) {
   const n = primeiroNome(nome);
-  const abertura = n ? `${n}, sou Camila, assistente da Abrantes & Montenegro.` : 'Sou Camila, assistente da Abrantes & Montenegro.';
+  const abertura = n ? `${n}, sou Clara, assistente da Abrantes & Montenegro.` : 'Sou Clara, assistente da Abrantes & Montenegro.';
   const sujeito = outrosProcessos > 0 ? 'O seu processo mais antigo em andamento' : 'O seu processo';
   return [
     abertura,
