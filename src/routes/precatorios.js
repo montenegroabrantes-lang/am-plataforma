@@ -13,7 +13,8 @@ import {
 } from '../services/precatorios/regras.js';
 import { criarConsultaFormacao } from '../services/precatorios/formacao.js';
 import { obterAcessoTribunal } from '../services/acessoTribunal.js';
-import { buscarCessoes, cessoesDoAtivo, resumoCessoes, cessaoNaFicha } from '../services/cessoes/ativos.js';
+import { buscarCessoes, cessoesDoAtivo, resumoCessoes, cessaoNaFicha, adotarCessoesDaFicha } from '../services/cessoes/ativos.js';
+import { lerCessao, CAMPOS_EDITAVEIS_CESSAO } from '../services/cessoes/regras.js';
 
 const SQL_LISTA = (extra = '') => `
   SELECT pr.id, pr.numero, pr.credor_nome, pr.devedor, pr.cliente_id, pr.processo_origem_id, pr.numero_origem,
@@ -192,10 +193,72 @@ export function criarPrecatoriosRouter({ banco = db, auditar = registrarAuditori
       await banco.execute(`INSERT INTO precatorio_eventos (precatorio_id, campo, de, para, usuario_id) VALUES ($1,$2,$3,$4,$5)`,
         [req.params.id, campo, antes[campo] === null ? null : String(antes[campo]), dados[campo] === null ? null : String(dados[campo]), req.user.id]);
     }
+    // A ficha ganhou origem: a cessão lançada direto nela passa a aparecer também no processo.
+    if (dados.processo_origem_id) await adotarCessoesDaFicha(banco, req.params.id, dados.processo_origem_id);
     const alterados = campos.filter(mudou);
     await auditar({ usuarioId: req.user.id, acao: 'editar', entidade: 'precatorio', entidadeId: req.params.id,
       valorAntes: Object.fromEntries(alterados.map(c => [c, antes[c]])), valorDepois: Object.fromEntries(alterados.map(c => [c, dados[c]])), ip: req._ip });
     res.json({ ok: true, alterado: alterados.length > 0 });
+  });
+
+  // ── Cessão lançada direto na ficha (Parte 4, 01/12/2026) ─────────────────────────────────────────
+  // Só para precatório sem processo de origem no AM; com origem, a cessão é lançada na aba Cessão do
+  // processo e a ficha a herda. Sem processo não há tarefa de habilitação: o alerta da ficha cobra.
+  async function fichaDaCessao(req, res) {
+    if (!uuidValido(req.params.id)) { res.status(400).json({ ok: false, erro: 'Id inválido.' }); return null; }
+    const ficha = await banco.queryOne(`SELECT id, processo_origem_id, valor_requisitado FROM precatorios WHERE id = $1`, [req.params.id]);
+    if (!ficha) { res.status(404).json({ ok: false, erro: 'Precatório não encontrado.' }); return null; }
+    return ficha;
+  }
+  async function cessaoDaFicha(req, res) {
+    if (!uuidValido(req.params.cessaoId)) { res.status(400).json({ ok: false, erro: 'Id inválido.' }); return null; }
+    const cessao = await banco.queryOne(`SELECT * FROM cessoes_credito WHERE id = $1 AND precatorio_id = $2`, [req.params.cessaoId, req.params.id]);
+    if (!cessao) { res.status(404).json({ ok: false, erro: 'Cessão não encontrada nesta ficha. A cessão herdada do processo se corrige na aba Cessão dele.' }); return null; }
+    return cessao;
+  }
+
+  router.post('/:id/cessao', async (req, res) => {
+    const ficha = await fichaDaCessao(req, res);
+    if (!ficha) return;
+    if (ficha.processo_origem_id) {
+      return res.status(409).json({ ok: false, erro: 'Este precatório tem processo de origem no sistema: registre a cessão na aba Cessão do processo.' });
+    }
+    const { erro, dados } = lerCessao(req.body, { criando: true });
+    if (erro) return res.status(400).json({ ok: false, erro });
+    const campos = CAMPOS_EDITAVEIS_CESSAO;
+    const [cessao] = await banco.query(
+      `INSERT INTO cessoes_credito (precatorio_id, criado_por, ${campos.join(', ')})
+       VALUES ($1, $2, ${campos.map((_, i) => `$${i + 3}`).join(', ')}) RETURNING *`,
+      [req.params.id, req.user.id, ...campos.map(c => dados[c] ?? null)]);
+    await auditar({ usuarioId: req.user.id, acao: 'criar', entidade: 'cessao_credito', entidadeId: cessao.id, valorDepois: cessao, ip: req._ip });
+    res.status(201).json({ ok: true, cessao: cessaoNaFicha(cessao, ficha.valor_requisitado ?? null) });
+  });
+
+  router.patch('/:id/cessao/:cessaoId', async (req, res) => {
+    const ficha = await fichaDaCessao(req, res);
+    if (!ficha) return;
+    const antes = await cessaoDaFicha(req, res);
+    if (!antes) return;
+    const { erro, dados } = lerCessao(req.body);
+    if (erro) return res.status(400).json({ ok: false, erro });
+    const campos = CAMPOS_EDITAVEIS_CESSAO.filter(c => dados[c] !== undefined);
+    if (!campos.length) return res.status(400).json({ ok: false, erro: 'Nenhum campo para alterar.' });
+    const [depois] = await banco.query(
+      `UPDATE cessoes_credito SET ${campos.map((c, i) => `${c} = $${i + 1}`).join(', ')}, atualizado_em = NOW()
+        WHERE id = $${campos.length + 1} AND precatorio_id = $${campos.length + 2} RETURNING *`,
+      [...campos.map(c => dados[c]), req.params.cessaoId, req.params.id]);
+    await auditar({ usuarioId: req.user.id, acao: 'editar', entidade: 'cessao_credito', entidadeId: req.params.cessaoId, valorAntes: antes, valorDepois: depois, ip: req._ip });
+    res.json({ ok: true, cessao: cessaoNaFicha(depois, ficha.valor_requisitado ?? null) });
+  });
+
+  router.delete('/:id/cessao/:cessaoId', async (req, res) => {
+    const ficha = await fichaDaCessao(req, res);
+    if (!ficha) return;
+    const antes = await cessaoDaFicha(req, res);
+    if (!antes) return;
+    await banco.execute(`DELETE FROM cessoes_credito WHERE id = $1 AND precatorio_id = $2`, [req.params.cessaoId, req.params.id]);
+    await auditar({ usuarioId: req.user.id, acao: 'excluir', entidade: 'cessao_credito', entidadeId: req.params.cessaoId, valorAntes: antes, ip: req._ip });
+    res.json({ ok: true });
   });
 
   return router;

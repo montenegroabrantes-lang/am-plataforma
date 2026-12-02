@@ -6,7 +6,7 @@
 import { registrarAuditoria } from '../../middleware/auditoria.js';
 import { filtroVisibilidade } from '../../utils/visibilidade.js';
 import { obterAcessoTribunal } from '../acessoTribunal.js';
-import { buscarCessoes, marcarFaixas } from '../cessoes/ativos.js';
+import { buscarCessoes, marcarFaixas, adotarCessoesDaFicha } from '../cessoes/ativos.js';
 
 const NUMERO_CNJ = /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/;
 // Precatório do TJPB corre no 2º grau: o número termina em 8.15.0000.
@@ -111,6 +111,7 @@ export async function registrarAssinados(tx, saidas, { auditar = registrarAudito
         const r = await tx.execute(`UPDATE precatorios SET processo_origem_id = $2, numero_origem = $3, cliente_id = COALESCE(cliente_id, $4), atualizado_em = NOW() WHERE id = $1 AND processo_origem_id IS NULL`,
           [emUso.id, proc.id, proc.numero, proc.cliente_id]);
         if (r?.rowCount) {
+          await adotarCessoesDaFicha(tx, emUso.id, proc.id);
           await auditar({ acao: 'vincular_origem_precatorio', entidade: 'precatorio', entidadeId: emUso.id, valorDepois: { numero_origem: proc.numero, motivo: 'processo de referência lido no 2º grau' }, ip }, tx);
           feito.origens_vinculadas += 1;
         }
@@ -140,6 +141,7 @@ export async function registrarAssinados(tx, saidas, { auditar = registrarAudito
     if (iguais.length === 1) {
       await tx.execute(`UPDATE precatorios SET processo_origem_id = $2, numero_origem = $3, cliente_id = COALESCE(cliente_id, $4), atualizado_em = NOW() WHERE id = $1 AND processo_origem_id IS NULL`,
         [iguais[0].id, proc.id, proc.numero, proc.cliente_id]);
+      await adotarCessoesDaFicha(tx, iguais[0].id, proc.id);
       await auditar({ acao: 'vincular_origem_precatorio', entidade: 'precatorio', entidadeId: iguais[0].id, valorDepois: { numero_origem: proc.numero, motivo: 'mesmo credor, juiz assinou o ofício' }, ip }, tx);
       feito.origens_vinculadas += 1;
       continue;

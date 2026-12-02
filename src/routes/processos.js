@@ -19,11 +19,7 @@ import { celulaCsv } from '../utils/csv.js';
 import { diferenca } from '../utils/auditoriaCampos.js';
 import { filtroVisibilidade, usuarioVeVisibilidade, podeVerProcesso } from '../utils/visibilidade.js';
 import { criarLimiteIA } from '../middleware/limites.js';
-import { lerCessao, divisaoCessao, cessaoQuitada } from '../services/cessoes/regras.js';
-
-// Campos da cessão que a edição aceita (os nomes vão para o SQL: lista fixa, nunca o que vem do pedido).
-const CAMPOS_CESSAO = ['cessionario_nome', 'cessionario_documento', 'valor_face', 'valor_cessao', 'percentual_cedido',
-  'honorarios_percentual', 'data_cessao', 'observacoes', 'habilitacao', 'instrumento_link', 'recebido_em', 'recebido_valor'];
+import { lerCessao, divisaoCessao, cessaoQuitada, CAMPOS_EDITAVEIS_CESSAO as CAMPOS_CESSAO } from '../services/cessoes/regras.js';
 // A cessão sai com a conta de quem recebe o quê (sobre o valor de face, quando lançado) e a marca de quitada.
 const comDivisao = c => ({
   ...c,

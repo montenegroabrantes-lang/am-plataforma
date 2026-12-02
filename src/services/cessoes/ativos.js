@@ -61,3 +61,14 @@ export function marcarFaixas(grupos, cessoes) {
     }
   }
 }
+
+// Parte 4: a cessão lançada direto numa ficha sem origem passa a pertencer também ao processo quando a
+// ficha ganha a origem (à mão ou pela varredura), para aparecer na aba Cessão dele. Só as que ainda
+// não têm processo; o vínculo com o precatório fica.
+export async function adotarCessoesDaFicha(conexao, precatorioId, processoId) {
+  if (!precatorioId || !processoId) return 0;
+  const r = await conexao.execute(
+    `UPDATE cessoes_credito SET processo_id = $2, atualizado_em = NOW() WHERE precatorio_id = $1 AND processo_id IS NULL`,
+    [precatorioId, processoId]);
+  return r?.rowCount || 0;
+}

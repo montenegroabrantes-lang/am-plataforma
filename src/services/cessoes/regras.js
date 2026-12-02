@@ -104,3 +104,7 @@ export function divisaoCessao({ valor = null, percentual_cedido = CEDIDO_PADRAO,
 
 // Cessão quitada: tem data de recebimento lançada.
 export const cessaoQuitada = c => Boolean(c?.recebido_em);
+
+// Campos da cessão que a criação e a edição aceitam (os nomes vão para o SQL: lista fixa, nunca o que vem do pedido).
+export const CAMPOS_EDITAVEIS_CESSAO = ['cessionario_nome', 'cessionario_documento', 'valor_face', 'valor_cessao', 'percentual_cedido',
+  'honorarios_percentual', 'data_cessao', 'observacoes', 'habilitacao', 'instrumento_link', 'recebido_em', 'recebido_valor'];

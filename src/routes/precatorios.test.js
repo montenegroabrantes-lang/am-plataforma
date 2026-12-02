@@ -21,7 +21,7 @@ const CLI = '11111111-1111-4111-8111-111111111111';
 const NUM = '0826410-63.2026.8.15.0000';
 const ORIGEM = '0809017-10.2024.8.15.2001';
 
-let linhas, existente, processo, duplicado, cessoesFalsas, consultasCessao = [];
+let linhas, existente, processo, duplicado, cessoesFalsas, consultasCessao = [], fichaCessao, cessaoDireta;
 const execucoes = [], auditoria = [], inserts = [];
 const banco = {
   async execute(sql, params) { execucoes.push({ sql: sql.replace(/\s+/g, ' ').trim(), params }); },
@@ -30,10 +30,14 @@ const banco = {
     if (sql.includes('FROM precatorio_eventos')) return [{ campo: 'etapa', de: 'autuado', para: 'incluido_orcamento' }];
     if (sql.includes('WHERE a.precatorio_id = $1')) return [{ data: '2026-06-11', texto: 'JUNTADA DE PETIÇÃO DE PETIÇÃO' }];
     if (sql.includes('FROM precatorios pr')) return linhas;
+    if (sql.includes('INSERT INTO cessoes_credito')) { inserts.push({ sql: sql.replace(/\s+/g, ' '), params }); return [{ id: 'nova', precatorio_id: params[0], cessionario_nome: params[2], percentual_cedido: params[6], honorarios_percentual: params[7], habilitacao: params[10] }]; }
+    if (sql.includes('UPDATE cessoes_credito')) { inserts.push({ sql: sql.replace(/\s+/g, ' '), params }); return [{ ...cessaoDireta, habilitacao: params[0] }]; }
     if (sql.includes('FROM cessoes_credito')) { consultasCessao.push(params); return cessoesFalsas; }
     throw new Error(`inesperado: ${sql.slice(0, 60)}`);
   },
   async queryOne(sql) {
+    if (sql.includes('SELECT id, processo_origem_id, valor_requisitado FROM precatorios')) return fichaCessao;
+    if (sql.includes('FROM cessoes_credito WHERE id')) return cessaoDireta;
     if (sql.includes('FROM segundo_grau_varreduras')) return { executada_em: '2026-11-27T12:00:00Z', precatorios_lidos: 16, precatorios_sem_acesso: 26, recursos_lidos: 40, andamentos_novos: 9 };
     if (sql.includes('FROM processos WHERE numero')) return processo;
     if (sql.includes('SELECT id FROM precatorios WHERE numero')) return duplicado ? { id: 'outro' } : null;
@@ -195,4 +199,53 @@ test('ficha: devolve as cessões com a divisão sobre o valor requisitado', asyn
   assert.equal(r.corpo.cessoes[0].divisao_sobre, 'valor_requisitado');
   assert.deepEqual(r.corpo.cessoes[0].divisao.valores, { total: 1000, honorarios: 450, cessionario: 550, cedente: 0 });
   assert.equal(r.corpo.precatorio.cessao.habilitacao_pendente, true);
+});
+
+// Parte 4 da cessão (01/12/2026): cessão lançada direto na ficha de precatório sem processo de origem.
+const CID = '44444444-4444-4444-8444-444444444444';
+
+test('cessão na ficha: sem origem registra e audita; com origem manda para o processo', async () => {
+  fichaCessao = { id: PREC, processo_origem_id: null, valor_requisitado: '10000.00' };
+  const ok = await chamar('POST', `/${PREC}/cessao`, { cessionario_nome: 'Fulana', percentual_cedido: 100 });
+  assert.equal(ok.status, 201);
+  assert.match(inserts[0].sql, /INSERT INTO cessoes_credito \(precatorio_id, criado_por, cessionario_nome,/);
+  assert.equal(inserts[0].params[0], PREC);
+  assert.equal(ok.corpo.cessao.divisao_sobre, 'valor_requisitado');
+  assert.equal(auditoria.at(-1).acao, 'criar');
+  assert.equal(auditoria.at(-1).entidade, 'cessao_credito');
+  assert.equal((await chamar('POST', `/${PREC}/cessao`, {})).status, 400);
+  fichaCessao = { id: PREC, processo_origem_id: PROC, valor_requisitado: null };
+  const conflito = await chamar('POST', `/${PREC}/cessao`, { cessionario_nome: 'Fulana' });
+  assert.equal(conflito.status, 409);
+  assert.match(conflito.corpo.erro, /aba Cessão do processo/);
+  fichaCessao = null;
+  assert.equal((await chamar('POST', `/${PREC}/cessao`, { cessionario_nome: 'Fulana' })).status, 404);
+  assert.equal((await chamar('POST', '/abc/cessao', { cessionario_nome: 'Fulana' }, TOKENS.junior)).status, 403);
+});
+
+test('cessão na ficha: editar e remover só a da própria ficha, com auditoria', async () => {
+  fichaCessao = { id: PREC, processo_origem_id: null, valor_requisitado: null };
+  cessaoDireta = { id: CID, precatorio_id: PREC, processo_id: null, cessionario_nome: 'Fulana', percentual_cedido: '100', honorarios_percentual: '45', habilitacao: 'pendente' };
+  const ed = await chamar('PATCH', `/${PREC}/cessao/${CID}`, { habilitacao: 'protocolada', precatorio_id: 'outro' });
+  assert.equal(ed.status, 200);
+  assert.match(inserts.at(-1).sql, /UPDATE cessoes_credito SET habilitacao = \$1, atualizado_em = NOW\(\) WHERE id = \$2 AND precatorio_id = \$3/);
+  assert.equal(auditoria.at(-1).acao, 'editar');
+  assert.equal((await chamar('PATCH', `/${PREC}/cessao/${CID}`, { habilitacao: 'feita' })).status, 400);
+  const rm = await chamar('DELETE', `/${PREC}/cessao/${CID}`);
+  assert.equal(rm.status, 200);
+  assert.ok(execucoes.some(e => /DELETE FROM cessoes_credito WHERE id = \$1 AND precatorio_id = \$2/.test(e.sql)));
+  assert.equal(auditoria.at(-1).acao, 'excluir');
+  cessaoDireta = null;
+  assert.equal((await chamar('PATCH', `/${PREC}/cessao/${CID}`, { habilitacao: 'deferida' })).status, 404);
+  assert.equal((await chamar('PATCH', `/${PREC}/cessao/xyz`, { habilitacao: 'deferida' })).status, 400);
+});
+
+test('ficha ganha origem: a cessão lançada nela passa a pertencer também ao processo', async () => {
+  processo = { id: PROC, cliente_id: CLI, visibilidade: 'normal' };
+  existente = linha({ processo_origem_id: null, numero_origem: null, origem_numero: null });
+  const r = await chamar('PATCH', `/${PREC}`, { numero_origem: ORIGEM });
+  assert.equal(r.status, 200);
+  const adocao = execucoes.find(e => /UPDATE cessoes_credito SET processo_id = \$2/.test(e.sql));
+  assert.ok(adocao);
+  assert.deepEqual(adocao.params, [PREC, PROC]);
 });
