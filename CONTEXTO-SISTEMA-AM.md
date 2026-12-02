@@ -4827,3 +4827,12 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 - **Digisac:** departamento `b056fa14` renomeado de "CAMILA  - ATENDENTE DE CONSULTA PROCESSUAL" para **"CLARA - TRIAGEM"** (mesmo ID, então menu, robô e variáveis seguem iguais). Conferido: a Camila trata o nome novo como processual.
 - **Fila:** 19 pedidos antigos resolvidos com aprovação (equipe respondeu por último e chamado fechado). Restam 57 em aberto; 39 esperam resposta da equipe (o mais antigo desde 24/09, no JURÍDICO). Lista em `analise/clara-limpeza-2026-12-02/`.
 - **Pendências:** textos ainda dizem "Camila" (etapa 2, com aprovação de cada texto); 13 pedidos para a equipe conferir (R2) e 39 para responder (M2); a pasta `node_modules` de `~/am-plataforma-web` estava incompleta em 02/12 (sem o `next`), possivelmente por reinstalação de outra frente.
+
+### 02/12/2026 — Camila e Clara, etapa 2: a Clara ganha nome (PUBLICADO)
+
+- **Texto aprovado pelo usuário (opção A):** "Sou Clara, assistente da Abrantes & Montenegro." Só o nome muda; as regras da consulta processual seguem iguais. O acolhimento no COMERCIAL continua "Sou Camila...".
+- **Backend `d638e9d`:** `montarTextoCliente` em `src/services/consultaProcessualCamila.js` apresenta a Clara. 1313 testes, 0 falhas (fora `backup.worker.test.js`).
+- **Camila `d119cb4`:** roteiro da consulta processual e a apresentação padronizada usam "Clara" no modo processual (`normalizarIdentidade(texto, { modo })`); o auditor aceita "Sou Clara" nesse modo. test:safe OK; continuidade 389/389.
+- **Digisac:** departamento `f29ccc99` renomeado de "CAMILA - PENDÊNCIAS PROCESSUAIS" para **"CLARA - PENDÊNCIAS"** (mesmo ID). Conferido: a Camila continua respondendo nele e fora do modo processual, como antes.
+- **Site `fd478b7`:** a aba Estimativas > Processual saiu (a tela `/clara` a substitui). Estimativas ficou só Master no menu; o júnior e os links antigos (`?aba=processual`) são levados para `/clara` (`estimativasVaiParaClara` em `src/lib/permissoes.mjs`). 186/186 testes e build OK. Não conferido no navegador com login.
+- **Pendente:** vitrine da tela de entrada sem cartão da Clara (um cartão novo exige demonstração animada própria em `VitrineV2.jsx`). Etapa 3 (separar o código da Clara) não iniciada.
