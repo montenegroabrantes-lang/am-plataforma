@@ -25,6 +25,7 @@ import { aplicarEtapaSapre } from './db/migracoes/precatorioEtapaSapre.js';
 import { aplicarSegundoGrau } from './db/migracoes/segundoGrau.js';
 import { aplicarPrecatorioSemNumero } from './db/migracoes/precatorioSemNumero.js';
 import { aplicarDespachosConferencias } from './db/migracoes/despachosConferencias.js';
+import { aplicarCessoesAtivos } from './db/migracoes/cessoesAtivos.js';
 import { aprovadoresConfigurados } from './services/reprotocolo/pacote.js';
 import { aplicarMigracaoSyncR06 } from './services/tribunal/syncMigracao.js';
 
@@ -1076,6 +1077,9 @@ async function iniciar() {
     await migrar('2026_11_27_precatorio_sem_numero', () => db.transaction(tx => aplicarPrecatorioSemNumero(tx)));
     // Respostas aos pedidos de conferência das folhas de despacho (Confirmar / Descartar). Só acrescenta.
     await migrar('2026_11_27_despachos_conferencias', () => db.transaction(tx => aplicarDespachosConferencias(tx)));
+    // Cessão de crédito em "Ativos a receber": honorários ressalvados, habilitação, instrumento, recebimento
+    // e cessão direto no precatório. Só acrescenta colunas; nenhuma cessão antiga muda.
+    await migrar('2026_12_01_cessoes_ativos', () => db.transaction(tx => aplicarCessoesAtivos(tx)));
 
     await migrar('2026_10_S03_sessao_revogavel', () => migrarSessaoRevogavel((sql) => db.execute(sql)));
     // S-13: gatilho de auditoria só-inserção, por último entre as migrações do esquema (ver o comentário do S-13 acima).

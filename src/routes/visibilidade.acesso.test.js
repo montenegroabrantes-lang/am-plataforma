@@ -309,3 +309,22 @@ test('sem token: as rotas com id de processo respondem 401 antes de qualquer con
   }
   assert.equal(chamadas.length, 0);
 });
+
+test('PATCH /processos/:id/cessao/:cessaoId — restrito: Master comum recebe 404; Master 01 edita, com auditoria e a divisão na resposta', async () => {
+  usarBanco([
+    soVisibilidade('restrito'),
+    regra('queryOne', /FROM cessoes_credito WHERE id/, { id: CID, habilitacao: 'pendente' }),
+    regra('query', /UPDATE cessoes_credito SET habilitacao = \$1, recebido_em = \$2, atualizado_em = NOW\(\)/, [{ id: CID, habilitacao: 'deferida', recebido_em: '2026-12-01', valor_face: '10000.00', percentual_cedido: '100.00', honorarios_percentual: '45.00' }]),
+    regra('execute', /INSERT INTO logs_auditoria/, { rowCount: 1 }),
+  ]);
+  const corpo = { habilitacao: 'deferida', recebido_em: '2026-12-01', criado_por: 'x', processo_id: 'y' };
+  assert.equal((await chamar('PATCH', `/api/processos/${PID}/cessao/${CID}`, T.master, corpo)).status, 404);
+  assert.equal(gravacoes().length, 0);
+  const ok = await chamar('PATCH', `/api/processos/${PID}/cessao/${CID}`, T.master01, corpo);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.corpo.cessao.quitada, true);
+  assert.deepEqual(ok.corpo.cessao.divisao.valores, { total: 10000, honorarios: 4500, cessionario: 5500, cedente: 0 });
+  const invalido = await chamar('PATCH', `/api/processos/${PID}/cessao/${CID}`, T.master01, { habilitacao: 'feita' });
+  assert.equal(invalido.status, 400);
+  assert.equal((await chamar('PATCH', `/api/processos/${PID}/cessao/${CID}`, T.master01, { criado_por: 'x' })).status, 400);
+});

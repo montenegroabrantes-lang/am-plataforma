@@ -19,6 +19,17 @@ import { celulaCsv } from '../utils/csv.js';
 import { diferenca } from '../utils/auditoriaCampos.js';
 import { filtroVisibilidade, usuarioVeVisibilidade, podeVerProcesso } from '../utils/visibilidade.js';
 import { criarLimiteIA } from '../middleware/limites.js';
+import { lerCessao, divisaoCessao, cessaoQuitada } from '../services/cessoes/regras.js';
+
+// Campos da cessão que a edição aceita (os nomes vão para o SQL: lista fixa, nunca o que vem do pedido).
+const CAMPOS_CESSAO = ['cessionario_nome', 'cessionario_documento', 'valor_face', 'valor_cessao', 'percentual_cedido',
+  'honorarios_percentual', 'data_cessao', 'observacoes', 'habilitacao', 'instrumento_link', 'recebido_em', 'recebido_valor'];
+// A cessão sai com a conta de quem recebe o quê (sobre o valor de face, quando lançado) e a marca de quitada.
+const comDivisao = c => ({
+  ...c,
+  divisao: divisaoCessao({ valor: c.valor_face, percentual_cedido: c.percentual_cedido ?? undefined, honorarios_percentual: c.honorarios_percentual ?? undefined }),
+  quitada: cessaoQuitada(c),
+});
 
 export const processosRouter = Router();
 
@@ -456,19 +467,16 @@ processosRouter.get('/:id', async (req, res) => {
   res.json({
     ok: true,
     processo: { ...p, tem_cessao: cessoes.length > 0, pode_editar: podeEditar, acesso_tribunal: obterAcessoTribunal(p) },
-    cessoes,
+    cessoes: cessoes.map(comDivisao),
     teses_cliente: tesesCliente,
   });
 });
 
 // POST /api/processos/:id/cessao — registra cessão de crédito e gera tarefa de habilitação
 processosRouter.post('/:id/cessao', apenasMaster, async (req, res) => {
-  const { cessionario_nome, cessionario_documento, valor_face, valor_cessao,
-          percentual_cedido, data_cessao, observacoes, atribuido_a } = req.body;
-
-  if (!cessionario_nome?.trim()) {
-    return res.status(400).json({ ok: false, erro: 'Nome do cessionário é obrigatório.' });
-  }
+  const { erro, dados } = lerCessao(req.body, { criando: true });
+  if (erro) return res.status(400).json({ ok: false, erro });
+  const { atribuido_a } = req.body;
 
   const proc = await db.queryOne(`SELECT id, numero, visibilidade FROM processos WHERE id = $1`, [req.params.id]);
   if (!proc || !usuarioVeVisibilidade(req.user, proc.visibilidade)) return processoNaoEncontrado(res);
@@ -476,12 +484,14 @@ processosRouter.post('/:id/cessao', apenasMaster, async (req, res) => {
   const [cessao] = await db.query(
     `INSERT INTO cessoes_credito
        (processo_id, cessionario_nome, cessionario_documento, valor_face, valor_cessao,
-        percentual_cedido, data_cessao, observacoes, criado_por)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        percentual_cedido, data_cessao, observacoes, criado_por,
+        honorarios_percentual, habilitacao, instrumento_link, recebido_em, recebido_valor)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
      RETURNING *`,
-    [req.params.id, cessionario_nome.trim(), cessionario_documento || null,
-     valor_face || null, valor_cessao || null, percentual_cedido || 100,
-     data_cessao || null, observacoes || null, req.user.id]
+    [req.params.id, dados.cessionario_nome, dados.cessionario_documento,
+     dados.valor_face, dados.valor_cessao, dados.percentual_cedido,
+     dados.data_cessao, dados.observacoes, req.user.id,
+     dados.honorarios_percentual, dados.habilitacao, dados.instrumento_link, dados.recebido_em, dados.recebido_valor]
   );
 
   // Gera automaticamente a tarefa de habilitação do cessionário (entra no fluxo de assinatura)
@@ -490,7 +500,7 @@ processosRouter.post('/:id/cessao', apenasMaster, async (req, res) => {
      VALUES ($1, 'assinatura', $2, $3, $4, $5, 'ALTO')
      RETURNING *`,
     [req.params.id,
-     `Habilitação do cessionário — ${cessionario_nome.trim()} — ${proc.numero}`,
+     `Habilitação do cessionário — ${dados.cessionario_nome} — ${proc.numero}`,
      'Preparar e juntar no PJe a petição de habilitação do cessionário; depois conferir e assinar.',
      atribuido_a || null, req.user.id]
   ).catch(() => [null]);
@@ -500,7 +510,36 @@ processosRouter.post('/:id/cessao', apenasMaster, async (req, res) => {
     entidadeId: cessao.id, valorDepois: cessao, ip: req._ip,
   }).catch(() => {});
 
-  res.status(201).json({ ok: true, cessao, tarefa });
+  res.status(201).json({ ok: true, cessao: comDivisao(cessao), tarefa });
+});
+
+// PATCH /api/processos/:id/cessao/:cessaoId — corrige a cessão e lança habilitação, instrumento e recebimento
+processosRouter.patch('/:id/cessao/:cessaoId', apenasMaster, async (req, res) => {
+  if (!uuidValido(req.params.id) || !uuidValido(req.params.cessaoId)) return res.status(400).json({ ok: false, erro: 'Id inválido.' });
+  if (await podeVerProcesso(req.user, req.params.id) !== true) return processoNaoEncontrado(res);
+  const antes = await db.queryOne(
+    `SELECT * FROM cessoes_credito WHERE id = $1 AND processo_id = $2`,
+    [req.params.cessaoId, req.params.id]
+  );
+  if (!antes) return res.status(404).json({ ok: false, erro: 'Cessão não encontrada.' });
+
+  const { erro, dados } = lerCessao(req.body);
+  if (erro) return res.status(400).json({ ok: false, erro });
+  const campos = CAMPOS_CESSAO.filter(c => dados[c] !== undefined);
+  if (!campos.length) return res.status(400).json({ ok: false, erro: 'Nenhum campo para alterar.' });
+
+  const [depois] = await db.query(
+    `UPDATE cessoes_credito SET ${campos.map((c, i) => `${c} = $${i + 1}`).join(', ')}, atualizado_em = NOW()
+      WHERE id = $${campos.length + 1} AND processo_id = $${campos.length + 2}
+      RETURNING *`,
+    [...campos.map(c => dados[c]), req.params.cessaoId, req.params.id]
+  );
+  await registrarAuditoria({
+    usuarioId: req.user.id, acao: 'editar', entidade: 'cessao_credito',
+    entidadeId: req.params.cessaoId, valorAntes: antes, valorDepois: depois, ip: req._ip,
+  }).catch(() => {});
+
+  res.json({ ok: true, cessao: comDivisao(depois) });
 });
 
 // DELETE /api/processos/:id/cessao/:cessaoId — remove registro de cessão
