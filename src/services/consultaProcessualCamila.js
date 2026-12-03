@@ -35,6 +35,7 @@ export function analisarAndamentos(movimentacoes = [], situacaoAtual = null) {
   let recursoJulgado = false;
   let pagamento = false;
   let arquivado = false;
+  let definitivo = false;   // "Definitivo" do DataJud
   let concluido = false;    // execução extinta (pagamento concluído)
   const subir = f => { if (rank(f) > rank(fase)) fase = f; };
 
@@ -43,10 +44,15 @@ export function analisarAndamentos(movimentacoes = [], situacaoAtual = null) {
     // Andamento de verdade depois de um arquivamento ou de uma extinção da execução reabre o
     // processo (caso 7aa3a374, 11/11/2026: extinção e arquivamento em 2025, depois trânsito, nova
     // RPV e petições em 2026). Publicação, certidão, decurso e intimação não reabrem.
-    if ((arquivado || concluido) && !/arquiv|extin|publica|disponibiliza|certid|decurso|intima|ato ordinat|documento|expedicao de documento/.test(t)) {
+    if ((arquivado || concluido || definitivo) && !/arquiv|extin|publica|disponibiliza|certid|decurso|intima|ato ordinat|documento|expedicao de documento/.test(t)) {
       arquivado = false; concluido = false;
+      // Nem o trânsito do mesmo dia nem o encaminhamento em massa de 07/02/2026 reabrem o "Definitivo".
+      if (!/decorrido prazo|transit\w* em julgado|processo encaminhado|redistribu/.test(t)) definitivo = false;
     }
-    if (/desarquiv/.test(t)) { arquivado = false; continue; }
+    if (/desarquiv/.test(t)) { arquivado = false; definitivo = false; continue; }
+    // "Definitivo" sozinho é o arquivamento definitivo como o DataJud o entrega
+    // (03/12/2026).
+    if (t.trim() === 'definitivo') { definitivo = true; continue; }
     if (/arquivad|arquivamento/.test(t)) { arquivado = true; continue; }
     if (/extin\w* (da|a) execucao|extin\w* do cumprimento|extinta a execucao/.test(t)) { pagamento = true; concluido = true; continue; }
     if (/precatorio|\brpv\b|requisicao de pequeno valor|alvara|homologacao de acordo/.test(t)) { pagamento = true; continue; }
@@ -68,6 +74,10 @@ export function analisarAndamentos(movimentacoes = [], situacaoAtual = null) {
   if (sit && SITUACAO_PAGAMENTO.test(sit)) pagamento = true;
   if (FASE_POR_SITUACAO[sit]) subir(FASE_POR_SITUACAO[sit]);
   if (SITUACAO_SENTENCA_SEM_RESULTADO.has(sit) && rank(fase) <= rank('sentenca')) fase = 'sentenca';
+
+  // Com fase de pagamento no processo, o "Definitivo" não o tira da equipe (regra do usuário: pagamento
+  // fica com a equipe; há processo arquivado à espera de RPV).
+  if (definitivo && !pagamento) arquivado = true;
 
   return { fase, resultado, recursoJulgado, pagamento, arquivado, concluido };
 }

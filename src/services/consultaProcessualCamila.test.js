@@ -220,3 +220,20 @@ test('texto geral só vale com andamento nos últimos 90 dias; mais antigo vai p
   const citado = [{ data_movimentacao: '2026-07-01T12:00:00Z', texto: 'Expedição de citação' }];
   assert.equal(resumirProcesso(base, citado, Date.parse('2026-12-02T12:00:00Z')).encaminhar, false);
 });
+
+test('"Definitivo" sozinho é arquivamento; trânsito, encaminhamento e redistribuição não reabrem (03/12/2026)', () => {
+  const r = resumirProcesso(proc(), [mov('2024-06-01', 'Contestação'), mov('2024-06-17', 'Definitivo'), mov('2024-06-17', 'Trânsito em julgado'),
+    mov('2024-06-18', 'Decorrido prazo de Estado da Paraiba'), mov('2026-02-07', 'Processo Encaminhado'), mov('2026-03-01', 'Redistribuição — sorteio')]);
+  assert.equal(r.motivo, 'arquivamento');
+  const reaberto = resumirProcesso(proc(), [mov('2026-05-27', 'Definitivo'), mov('2026-09-21', 'Desarquivamento'), mov('2026-11-05', 'Evoluída a classe de X para CUMPRIMENTO DE SENTENÇA')]);
+  assert.equal(reaberto.fase, 'cumprimento');
+  const peticao = resumirProcesso(proc(), [mov('2025-01-01', 'Contestação'), mov('2026-01-01', 'Definitivo'), mov('2026-02-01', 'Petição — Petição (outras)')]);
+  assert.notEqual(peticao.motivo, 'arquivamento');
+  // remessa e baixa do 2º grau não arquivam o processo de origem
+  assert.notEqual(resumirProcesso(proc(), [mov('2026-03-19', 'Remessa — por julgamento definitivo do recurso'), mov('2026-03-19', 'Baixa Definitiva')]).motivo, 'arquivamento');
+});
+
+test('"Definitivo" em processo com fase de pagamento continua com a equipe', () => {
+  assert.equal(resumirProcesso(proc(), [mov('2026-01-01', 'Juntada de RPV'), mov('2026-02-01', 'Definitivo')]).motivo, 'pagamento');
+  assert.equal(resumirProcesso(proc(), [mov('2026-02-01', 'Definitivo'), mov('2026-02-01', 'Documento — Alvará')]).motivo, 'pagamento');
+});
