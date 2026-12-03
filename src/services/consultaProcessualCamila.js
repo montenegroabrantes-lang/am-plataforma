@@ -35,6 +35,7 @@ export function analisarAndamentos(movimentacoes = [], situacaoAtual = null) {
   let recursoJulgado = false;
   let pagamento = false;
   let arquivado = false;
+  let definitivo = false;   // "Definitivo" do DataJud
   let concluido = false;    // execução extinta (pagamento concluído)
   const subir = f => { if (rank(f) > rank(fase)) fase = f; };
 
@@ -43,10 +44,15 @@ export function analisarAndamentos(movimentacoes = [], situacaoAtual = null) {
     // Andamento de verdade depois de um arquivamento ou de uma extinção da execução reabre o
     // processo (caso 7aa3a374, 11/11/2026: extinção e arquivamento em 2025, depois trânsito, nova
     // RPV e petições em 2026). Publicação, certidão, decurso e intimação não reabrem.
-    if ((arquivado || concluido) && !/arquiv|extin|publica|disponibiliza|certid|decurso|intima|ato ordinat|documento|expedicao de documento/.test(t)) {
+    if ((arquivado || concluido || definitivo) && !/arquiv|extin|publica|disponibiliza|certid|decurso|intima|ato ordinat|documento|expedicao de documento/.test(t)) {
       arquivado = false; concluido = false;
+      // Nem o trânsito do mesmo dia nem o encaminhamento em massa de 07/02/2026 reabrem o "Definitivo".
+      if (!/decorrido prazo|transit\w* em julgado|processo encaminhado|redistribu/.test(t)) definitivo = false;
     }
-    if (/desarquiv/.test(t)) { arquivado = false; continue; }
+    if (/desarquiv/.test(t)) { arquivado = false; definitivo = false; continue; }
+    // "Definitivo" sozinho é o arquivamento definitivo como o DataJud o entrega
+    // (03/12/2026).
+    if (t.trim() === 'definitivo') { definitivo = true; continue; }
     if (/arquivad|arquivamento/.test(t)) { arquivado = true; continue; }
     if (/extin\w* (da|a) execucao|extin\w* do cumprimento|extinta a execucao/.test(t)) { pagamento = true; concluido = true; continue; }
     if (/precatorio|\brpv\b|requisicao de pequeno valor|alvara|homologacao de acordo/.test(t)) { pagamento = true; continue; }
@@ -54,7 +60,7 @@ export function analisarAndamentos(movimentacoes = [], situacaoAtual = null) {
     if (/transit\w* em julgado/.test(t)) { subir('transito'); continue; }
     if (/(nao[- ]?)?provimento|provido|nao conhecimento de recurso|recurso prejudicado/.test(t)) { if (rank(fase) >= rank('sentenca')) { fase = 'recurso'; recursoJulgado = true; } continue; }
     if (/recurso inominado|apelacao|contrarraz|em grau de recurso|instancia superior|recurso especial|recurso extraordinario/.test(t)) { if (rank(fase) >= rank('sentenca')) subir('recurso'); continue; }
-    if (/improced|perempcao|litispendencia|coisa julgada|extin\w* .*sem resolucao|indeferi\w* a (peticao )?inicial/.test(t)) { fase = rank(fase) > rank('sentenca') ? fase : 'sentenca'; resultado = 'desfavoravel'; recursoJulgado = false; continue; }
+    if (/improced|desistencia|perempcao|litispendencia|coisa julgada|extin\w* .*sem resolucao|indeferi\w* a (peticao )?inicial/.test(t)) { fase = rank(fase) > rank('sentenca') ? fase : 'sentenca'; resultado = 'desfavoravel'; recursoJulgado = false; continue; }
     if (/procedente em parte|procedencia em parte|procedencia parcial|parcialmente procedente/.test(t) && !/impugnacao/.test(t)) { subir('sentenca'); resultado = 'procedente_em_parte'; recursoJulgado = false; continue; }
     if (/julgado procedente|procedencia/.test(t) && !/impugnacao/.test(t)) { subir('sentenca'); resultado = 'procedente'; recursoJulgado = false; continue; }
     if (/conclus\w* (para|ao) (julgamento|sentenca)|conclusao .*julgamento|julgamento de merito/.test(t)) { if (rank(fase) < rank('sentenca')) subir('concluso_sentenca'); continue; }
@@ -68,6 +74,10 @@ export function analisarAndamentos(movimentacoes = [], situacaoAtual = null) {
   if (sit && SITUACAO_PAGAMENTO.test(sit)) pagamento = true;
   if (FASE_POR_SITUACAO[sit]) subir(FASE_POR_SITUACAO[sit]);
   if (SITUACAO_SENTENCA_SEM_RESULTADO.has(sit) && rank(fase) <= rank('sentenca')) fase = 'sentenca';
+
+  // Com fase de pagamento no processo, o "Definitivo" não o tira da equipe (regra do usuário: pagamento
+  // fica com a equipe; há processo arquivado à espera de RPV).
+  if (definitivo && !pagamento) arquivado = true;
 
   return { fase, resultado, recursoJulgado, pagamento, arquivado, concluido };
 }
@@ -118,6 +128,9 @@ export function resumirProcesso(processo, movimentacoes = [], agora = Date.now()
   if (a.concluido) return { ...base, motivo: 'execucao_extinta' };
   if (a.pagamento) return { ...base, motivo: 'pagamento' };
   if (a.recursoJulgado) return { ...base, motivo: 'resultado_recurso' };
+  // Trânsito em julgado só leva à frase da cobrança quando há procedência registrada (03/12/2026:
+  // processos encerrados por desistência ou ausência à audiência eram informados como cobrança).
+  if (a.fase === 'transito' && !RESULTADO[a.resultado]) return { ...base, motivo: 'resultado_sentenca' };
   if (a.resultado === 'desfavoravel') return { ...base, motivo: 'resultado_sentenca' };
   const etapa = fraseDaEtapa(a);
   // 02/12/2026 (etapa 4 do plano Camila e Clara): processo só com andamentos de rotina (juntada,
