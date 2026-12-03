@@ -10,6 +10,7 @@ import { apenasMaster, exigirEscopo } from '../middleware/auth.js';
 import { registrarAuditoria } from '../middleware/auditoria.js';
 import { uuidValido } from '../utils/validacao.js';
 import { levantarReprotocolo, formatarLevantamento } from '../services/reprotocolo/levantamento.js';
+import { levantarElegiveis } from '../services/reprotocolo/elegiveis.js';
 import { conferirVinculoOficial } from '../services/reprotocolo/vinculoOficial.js';
 import {
   verificarCiclos, confirmarCiclos, resumirResultado, totaisPorGrupo, salvarConferenciaOficial, vincularPastaAntiga, GRUPO,
@@ -49,6 +50,7 @@ function limitadorFonteOficial() {
 
 export function criarReprotocoloRouter({
   levantar = levantarReprotocolo,
+  elegiveis = (opcoes) => levantarElegiveis({ banco: db, ...opcoes }),
   conferir = conferirVinculoOficial,
   auditar = registrarAuditoria,
   limitador = limitadorFonteOficial(),
@@ -78,6 +80,14 @@ export function criarReprotocoloRouter({
 
     const bruto = await levantar({ podeVerRestrito: Boolean(req.user.pode_marcar_restrito) });
     const saida = formatarLevantamento(bruto, { secao, detalhe, limite: limiteNum, ente });
+    // Quem tem período acumulado hoje, inclusive os que saíram da fila por cancelamento. Uma falha
+    // aqui não derruba o levantamento das filas.
+    try {
+      saida.elegiveis = await elegiveis({ podeVerRestrito: Boolean(req.user.pode_marcar_restrito), limite: detalhe === 'itens' ? limiteNum : 0 });
+    } catch (e) {
+      console.error('[Reprotocolo] elegíveis:', e.message);
+      saida.elegiveis = { erro: 'Não foi possível calcular os elegíveis.' };
+    }
     await auditar({
       usuarioId: req.user.id, acao: 'consultar_levantamento_reprotocolo', entidade: 'tarefa',
       valorDepois: {

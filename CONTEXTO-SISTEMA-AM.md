@@ -4886,3 +4886,11 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 - **Site (ramo `feat/tarefas-fila-web`):** `/tarefas` sem parâmetros abre `FilaTarefas.jsx`; com qualquer parâmetro abre a tela antiga, movida intacta para `TarefasCompleta.js` (atalhos do Hoje/Comercial seguem valendo), com botão "Voltar à fila simples". Protocolo, cadastro, assinatura, petição e diligência abrem a tela completa já filtrada.
 - **Testado:** unitários e rota com banco falso; navegador local com API simulada (concluir, atribuir, filtro por pessoa, ida e volta da tela completa, 375px). **Não testado: a consulta SQL em Postgres real** (sem banco local; acesso ao de produção negado nesta sessão) — conferir a fila logo após publicar; se falhar, a tela mostra o atalho para a tela completa.
 - **Medição de uso (registros HTTP, 27 h até 03/12):** 3 aparelhos; Tarefas aberta 1 vez, nenhuma ação.
+
+### 03/12/2026 — Re-protocolo: lista de elegíveis, só leitura (CONSTRUÍDO, NÃO PUBLICADO)
+- **Pedido do usuário:** "vamos estruturar o reprotocolo, é importante"; escolheu começar por recuperar os elegíveis.
+- **Retrato em 03/12 (levantamento do AM):** 5 prontos (4 clientes; 4 com vínculo divergente, 3 com fim de vínculo antes do ciclo, 3 com prazo vencido, 1 sem pasta) e 0 aguardando autorização, por causa da limpeza de 26/11 (363 + 174 sugestões canceladas, que o cron não recria).
+- **Feito (ramo `feat/reprotocolo-elegiveis`):** `services/reprotocolo/elegiveis.js` repete a conta do cron sem criar tarefa e classifica cada cliente+tese (cancelado, sem_sugestao, na_fila, concluido_sem_processo, processo_cobrindo, intervalo_incompleto, vinculo_encerrado_sem_periodo, sem_referencia). Sai na chave `elegiveis` de `GET /api/reprotocolo/levantamento` (e, portanto, da ferramenta `levantamento_reprotocolo` do conector): totais, por tese, por ente e itens (só com `detalhe=itens`), sem CPF. Falha no cálculo não derruba o levantamento.
+- **Não testado:** as 3 consultas em Postgres real (sem banco local). Conferir pelo conector logo após publicar.
+- **Estrutura proposta, a decidir:** esteira no Comercial (Elegível → Autorizado → Documentos → Peça pronta → Protocolado); decisões abertas desde 28/09 (procuração nova, modelo por ente, pasta destino, quem aprova, regra de documentos); piloto com os 5 prontos.
+
