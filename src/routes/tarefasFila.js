@@ -1,0 +1,79 @@
+// GET /api/tarefas/fila — fila simples da aba Tarefas (etapa 1 da reformulação). Só leitura.
+// "Minhas": tarefas atribuídas a quem pede. "Escritório" (só Master): todas, com resumo por pessoa.
+// As gravações continuam nas rotas de sempre (/api/tarefas/:id/status e /responsavel).
+import { Router } from 'express';
+import { db } from '../db/index.js';
+import { ehMaster } from '../middleware/perfilJunior.js';
+import { filtroVisibilidade } from '../utils/visibilidade.js';
+import { uuidValido } from '../utils/validacao.js';
+import { montarFila } from '../services/tarefas/fila.js';
+
+export const LIMITE_ABERTAS = 1000;
+export const LIMITE_FEITAS = 50;
+export const DIAS_FEITAS = 7;
+const HOJE_BR = `(NOW() AT TIME ZONE 'America/Sao_Paulo')::date`;
+
+const CAMPOS = `t.id, t.tipo, t.subtipo, t.status, t.descricao, t.instrucao, t.observacao, t.observacao_devolucao,
+       t.atribuido_a, t.processo_id, t.publicacao_id, t.onboarding_id, t.ciclo_inicio,
+       to_char(t.prazo_data, 'YYYY-MM-DD') AS prazo, (t.prazo_data - ${HOJE_BR})::int AS dias,
+       COALESCE(p.numero, pub.numero_processo) AS processo_numero,
+       COALESCE(cl.nome, tc.nome, oc.nome, pc.nome, ob.nome) AS cliente_nome,
+       COALESCE(pr.nome, opr.nome, ppr.nome) AS produto_nome, u.nome AS responsavel_nome`;
+const JUNCOES = `FROM tarefas t
+  LEFT JOIN processos p ON p.id = t.processo_id
+  LEFT JOIN produtos ppr ON ppr.id = p.produto_id
+  LEFT JOIN clientes pc ON pc.id = p.cliente_id
+  LEFT JOIN publicacoes pub ON pub.id = t.publicacao_id
+  LEFT JOIN usuarios u ON u.id = t.atribuido_a
+  LEFT JOIN cliente_produtos cp ON cp.id = t.cliente_produto_id
+  LEFT JOIN clientes cl ON cl.id = cp.cliente_id
+  LEFT JOIN produtos pr ON pr.id = cp.produto_id
+  LEFT JOIN clientes tc ON tc.id = t.cliente_id
+  LEFT JOIN onboardings_contrato ob ON ob.id = t.onboarding_id
+  LEFT JOIN clientes oc ON oc.id = ob.cliente_id
+  LEFT JOIN onboarding_produtos op ON op.id = t.onboarding_produto_id
+  LEFT JOIN produtos opr ON opr.id = op.produto_id`;
+
+export function criarTarefasFilaRouter({ banco = db } = {}) {
+  const router = Router();
+
+  router.get('/', async (req, res) => {
+    const master = ehMaster(req);
+    const escritorio = master && req.query.escopo === 'escritorio';
+    let pessoa = null;
+    if (escritorio && req.query.pessoa) {
+      pessoa = String(req.query.pessoa);
+      if (pessoa !== 'sem' && !uuidValido(pessoa)) return res.status(400).json({ ok: false, erro: 'Pessoa inválida.' });
+    }
+    // Processo restrito só aparece para quem pode vê-lo; ciclo ainda não aceito fica no Comercial.
+    const base = `(t.processo_id IS NULL OR (p.id IS NOT NULL ${filtroVisibilidade(req.user, 'p')}))
+      AND COALESCE(t.subtipo, '') <> 'ciclo' ${escritorio ? '' : 'AND t.atribuido_a = $1'}`;
+    const params = escritorio ? [] : [req.user.id];
+
+    const abertas = await banco.query(
+      `SELECT ${CAMPOS} ${JUNCOES}
+        WHERE t.status NOT IN ('concluida', 'cancelada') AND ${base}
+        ORDER BY t.prazo_data ASC NULLS LAST, t.criado_em ASC
+        LIMIT ${LIMITE_ABERTAS + 1}`, params);
+    const feitas = await banco.query(
+      `SELECT ${CAMPOS} ${JUNCOES}
+        WHERE t.status = 'concluida' AND t.concluida_em >= NOW() - INTERVAL '${DIAS_FEITAS} days' AND ${base}
+        ORDER BY t.concluida_em DESC
+        LIMIT ${LIMITE_FEITAS}`, params);
+
+    const cortada = abertas.length > LIMITE_ABERTAS;
+    res.json({
+      ok: true,
+      escopo: escritorio ? 'escritorio' : 'minhas',
+      pode_escritorio: master,
+      pessoa,
+      cortada,
+      dias_feitas: DIAS_FEITAS,
+      ...montarFila({ abertas: cortada ? abertas.slice(0, LIMITE_ABERTAS) : abertas, feitas, master, escritorio, pessoa }),
+    });
+  });
+
+  return router;
+}
+
+export const tarefasFilaRouter = criarTarefasFilaRouter();

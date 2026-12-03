@@ -40,6 +40,7 @@ import { configAiRouter }      from './routes/config.ai.js';
 import { clientesRouter }      from './routes/clientes.js';
 import { agendaRouter }        from './routes/agenda.js';
 import { tarefasRouter }       from './routes/tarefas.js';
+import { tarefasFilaRouter }   from './routes/tarefasFila.js';
 import { financeiroRouter }    from './routes/financeiro.js';
 import { pipelineRouter }      from './routes/pipeline.js';
 import { relatorioRouter }     from './routes/relatorio.js';
@@ -173,6 +174,7 @@ app.use('/api/movimentacoes', autenticar, movimentacoesRouter);
 app.use('/api/config/ai',     autenticar, configAiRouter);
 app.use('/api/clientes',      autenticar, clientesRouter);
 app.use('/api/agenda',        autenticar, agendaRouter);
+app.use('/api/tarefas/fila',  autenticar, tarefasFilaRouter); // antes do /:id de tarefasRouter
 app.use('/api/tarefas',       autenticar, tarefasRouter);
 app.use('/api/financeiro',    autenticar, financeiroRouter);
 app.use('/api/pipeline',      autenticar, pipelineRouter);
