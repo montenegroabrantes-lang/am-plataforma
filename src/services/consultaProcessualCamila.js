@@ -60,7 +60,7 @@ export function analisarAndamentos(movimentacoes = [], situacaoAtual = null) {
     if (/transit\w* em julgado/.test(t)) { subir('transito'); continue; }
     if (/(nao[- ]?)?provimento|provido|nao conhecimento de recurso|recurso prejudicado/.test(t)) { if (rank(fase) >= rank('sentenca')) { fase = 'recurso'; recursoJulgado = true; } continue; }
     if (/recurso inominado|apelacao|contrarraz|em grau de recurso|instancia superior|recurso especial|recurso extraordinario/.test(t)) { if (rank(fase) >= rank('sentenca')) subir('recurso'); continue; }
-    if (/improced|perempcao|litispendencia|coisa julgada|extin\w* .*sem resolucao|indeferi\w* a (peticao )?inicial/.test(t)) { fase = rank(fase) > rank('sentenca') ? fase : 'sentenca'; resultado = 'desfavoravel'; recursoJulgado = false; continue; }
+    if (/improced|desistencia|perempcao|litispendencia|coisa julgada|extin\w* .*sem resolucao|indeferi\w* a (peticao )?inicial/.test(t)) { fase = rank(fase) > rank('sentenca') ? fase : 'sentenca'; resultado = 'desfavoravel'; recursoJulgado = false; continue; }
     if (/procedente em parte|procedencia em parte|procedencia parcial|parcialmente procedente/.test(t) && !/impugnacao/.test(t)) { subir('sentenca'); resultado = 'procedente_em_parte'; recursoJulgado = false; continue; }
     if (/julgado procedente|procedencia/.test(t) && !/impugnacao/.test(t)) { subir('sentenca'); resultado = 'procedente'; recursoJulgado = false; continue; }
     if (/conclus\w* (para|ao) (julgamento|sentenca)|conclusao .*julgamento|julgamento de merito/.test(t)) { if (rank(fase) < rank('sentenca')) subir('concluso_sentenca'); continue; }
@@ -128,6 +128,9 @@ export function resumirProcesso(processo, movimentacoes = [], agora = Date.now()
   if (a.concluido) return { ...base, motivo: 'execucao_extinta' };
   if (a.pagamento) return { ...base, motivo: 'pagamento' };
   if (a.recursoJulgado) return { ...base, motivo: 'resultado_recurso' };
+  // Trânsito em julgado só leva à frase da cobrança quando há procedência registrada (03/12/2026:
+  // processos encerrados por desistência ou ausência à audiência eram informados como cobrança).
+  if (a.fase === 'transito' && !RESULTADO[a.resultado]) return { ...base, motivo: 'resultado_sentenca' };
   if (a.resultado === 'desfavoravel') return { ...base, motivo: 'resultado_sentenca' };
   const etapa = fraseDaEtapa(a);
   // 02/12/2026 (etapa 4 do plano Camila e Clara): processo só com andamentos de rotina (juntada,

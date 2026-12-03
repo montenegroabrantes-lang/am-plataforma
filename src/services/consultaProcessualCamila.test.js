@@ -237,3 +237,15 @@ test('"Definitivo" em processo com fase de pagamento continua com a equipe', () 
   assert.equal(resumirProcesso(proc(), [mov('2026-01-01', 'Juntada de RPV'), mov('2026-02-01', 'Definitivo')]).motivo, 'pagamento');
   assert.equal(resumirProcesso(proc(), [mov('2026-02-01', 'Definitivo'), mov('2026-02-01', 'Documento — Alvará')]).motivo, 'pagamento');
 });
+
+test('desistência e trânsito sem procedência vão para a equipe (03/12/2026)', () => {
+  assert.equal(resumirProcesso(proc(), [mov('2024-05-01', 'Contestação'), mov('2024-06-28', 'Desistência')]).motivo, 'resultado_sentenca');
+  const d = resumirProcesso(proc(), [mov('2024-06-28', 'Desistência'), mov('2024-09-25', 'Definitivo'), mov('2024-09-25', 'Petição — Petição (outras)'), mov('2024-09-26', 'Trânsito em julgado')]);
+  assert.equal(d.encaminhar, true);
+  assert.equal(resumirProcesso(proc(), [mov('2024-03-08', 'Ausência do autor à audiência'), mov('2025-10-14', 'Trânsito em julgado')]).motivo, 'resultado_sentenca');
+  const ok = resumirProcesso(proc(), [mov('2024-03-08', 'Procedência em Parte'), mov('2025-10-14', 'Trânsito em julgado')]);
+  assert.equal(ok.encaminhar, false);
+  assert.match(ok.etapa, /decisão definitiva/);
+  const cump = resumirProcesso(proc(), [mov('2024-03-08', 'Desistência'), mov('2025-10-14', 'Evoluída a classe de X para CUMPRIMENTO DE SENTENÇA')]);
+  assert.equal(cump.encaminhar, false);
+});
