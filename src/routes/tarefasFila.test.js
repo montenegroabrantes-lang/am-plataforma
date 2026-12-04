@@ -15,6 +15,7 @@ const { criarTarefasFilaRouter, LIMITE_ABERTAS } = await import('./tarefasFila.j
 const U2 = '11111111-1111-4111-8111-111111111111';
 let consultas, linhas;
 const banco = { async query(sql, params = []) {
+  if (sql.includes('FROM usuarios')) return [{ id: 'm9', nome: 'Ana', email: 'x@exemplo.com' }]; // lista de assinantes
   consultas.push({ sql: sql.replace(/\s+/g, ' '), params });
   return sql.includes("t.status = 'concluida'") ? [{ id: 'z', tipo: 'geral', status: 'concluida', atribuido_a: U2, responsavel_nome: 'Bia' }] : linhas;
 } };
@@ -114,4 +115,13 @@ test('rotinas: só Master; junta despachos, decisões, precatórios e recursos, 
     assert.deepEqual(despacho.params, ['v1', 'Conferir antes de despachar']);
     assert.match(despacho.sql, /visibilidade/); // Master comum não vê processo restrito
   } finally { s2.close(); }
+});
+
+test('fila traz quem pode assinar (só id e nome) e os dados do formulário de protocolo', async () => {
+  linhas = [{ id: 'p', tipo: 'protocolar', status: 'pendente', descricao: 'Protocolar', atribuido_a: U2, cliente_ref: 'c1', ciclo_inicio: '2024-05-01', drive_numeros_encontrados: ['0800000-00.2026.8.15.2001'] }];
+  const { corpo } = await chamar({ id: U2, perfil: 'master' });
+  assert.deepEqual(corpo.assinantes, [{ id: 'm9', nome: 'Ana' }]);
+  assert.equal(corpo.eu, U2);
+  const i = corpo.fazer[0].itens[0];
+  assert.deepEqual([i.acao.tipo, i.cliente_id, i.ciclo_inicio, i.numeros_drive.length], ['protocolo', 'c1', '2024-05', 1]);
 });

@@ -36,15 +36,15 @@ test('ação: assinatura, confirmação de protocolo e diligência são feitas n
   assert.deepEqual(acao({ tipo: 'diligencia', status: 'aguardando_retorno' }), { tipo: 'diligencia', rotulo: 'Registrar retorno' });
 });
 
-test('ação: fluxos com formulário abrem a tela completa, nunca concluem aqui', () => {
-  const link = (x) => acaoDaTarefa(t({ cliente_nome: 'Maria & Cia', ...x }), { master: true });
-  assert.deepEqual(link({ tipo: 'protocolar' }), { tipo: 'link', rotulo: 'Informar número', link: '/tarefas?visao=protocolar_inicial&busca=Maria+%26+Cia' });
-  assert.match(link({ tipo: 'protocolar', ciclo_inicio: '2026-01-01' }).link, /visao=reprotocolo/);
-  assert.match(link({ tipo: 'cadastro_cliente' }).link, /visao=protocolar_inicial/);
-  assert.match(link({ tipo: 'demanda' }).link, /visao=peticoes/);
-  assert.match(link({ tipo: 'demanda', status: 'aguardando_protocolo' }).rotulo, /Confirmar protocolo/);
-  assert.equal(link({ tipo: 'tipo_novo' }).tipo, 'link');
-  assert.equal(acaoDaTarefa(t({ tipo: 'protocolar', cliente_nome: null, processo_numero: null }), { master: true }).link, '/tarefas?visao=protocolar_inicial');
+test('ação: protocolo e petição têm formulário na fila; cadastro abre a ficha do contrato', () => {
+  const acao = (x) => acaoDaTarefa(t(x), { master: true });
+  assert.deepEqual(acao({ tipo: 'protocolar' }), { tipo: 'protocolo', rotulo: 'Informar número' });
+  assert.equal(acao({ tipo: 'protocolar', precisa_triagem: true }), null); // falta responsável e prazo
+  assert.deepEqual(acao({ tipo: 'demanda' }), { tipo: 'encaminhar', rotulo: 'Enviar para assinatura' });
+  assert.equal(acao({ tipo: 'cadastro_cliente', onboarding_id: 'ob1' }).link, '/onboardings/ob1');
+  assert.match(acao({ tipo: 'cadastro_cliente', cliente_nome: 'Maria & Cia' }).link, /visao=protocolar_inicial&busca=Maria\+%26\+Cia/);
+  assert.match(acao({ tipo: 'demanda', status: 'aguardando_protocolo' }).rotulo, /Confirmar protocolo/);
+  assert.equal(acao({ tipo: 'tipo_novo' }).tipo, 'link');
 });
 
 test('minhas: grupos na ordem, sem responsável nem resumo de pessoas', () => {

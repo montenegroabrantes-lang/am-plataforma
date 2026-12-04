@@ -4918,3 +4918,13 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 
 **Não testado:** a consulta nova de despachos (`despachos_itens` com `bloco`) contra o banco real; as demais consultas são as mesmas da tela Hoje.
 
+### 04/12/2026 — Tarefas, etapa 2 completa: formulários na fila (CONSTRUÍDO, NÃO PUBLICADO)
+
+**O que entrou na fila simples:** protocolo com número CNJ, fim do período, escolha do vínculo e valores (`PATCH /:id/concluir-com-numero`); envio da petição para assinatura (`PATCH /:id/encaminhar-assinatura`); gerar petição a partir de um prazo (`POST /:id/gerar-demanda`); mudar prazo (`PATCH /:id/responsavel`) e cancelar com motivo (`PATCH /:id/status`). O cadastro do cliente abre a ficha do contrato (`/onboardings/:id`). Site: `tarefas/FormulariosFila.jsx`. Nenhuma rota de gravação nova: são as mesmas da tela antiga.
+
+**Servidor:** `GET /api/tarefas/fila` passou a devolver, por item, `tipo`, `prazo_data`, `triagem`, `cliente_id`, `ciclo_inicio`, `numeros_drive`, `assinante_sugerido`, `pode_gerar_peticao`, e no topo `eu` e `assinantes` (Masters ativos, só id e nome). Protocolo em triagem (sem responsável ou prazo) não mostra o botão: a fila pede a definição primeiro.
+
+**O que SÓ existe na tela antiga depois desta entrega:** triagem em lista, ações em lote (inclusive lote de assinatura), sincronização do calendário, editar observação, aceitar/adiar/devolver ciclo um a um, devolver tarefa ao Júnior, criar tarefa ligada a processo. A tela antiga continua no ar; o desligamento depende de aprovação do Ramon.
+
+**Não testado:** as colunas novas da consulta da fila (`precisa_triagem`, `drive_numeros_encontrados`, `assinante_sugerido`) e a lista de assinantes contra o banco real. Se a consulta principal falhar, a tela mostra o atalho para a tela completa.
+

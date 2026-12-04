@@ -1,8 +1,7 @@
 // Fila simples de tarefas (reformulação da aba Tarefas, etapa 1). Tudo puro, só leitura.
 // Três abas (Para fazer, Aguardando, Feitas), grupos por momento e UMA ação principal por tarefa.
-// Assinatura, confirmação de protocolo e diligência são feitas aqui mesmo (etapa 2). Os fluxos com
-// formulário grande (protocolo com número, cadastro do cliente e petição) continuam na tela completa:
-// aqui a ação deles é um link para lá.
+// Assinatura, confirmação de protocolo, diligência, protocolo com número e envio da petição para
+// assinatura são feitos aqui mesmo (etapa 2). O cadastro do cliente abre a ficha do contrato novo.
 
 const ESPERA = {
   aguardando_validacao: 'Aguardando validação',
@@ -60,10 +59,15 @@ export function acaoDaTarefa(t, { master }) {
     if (t.tipo === 'assinatura') return master ? { tipo: 'confirmar_protocolo', rotulo: 'Confirmar protocolo' } : null;
     return { tipo: 'link', rotulo: 'Confirmar protocolo', link: telaCompleta('peticoes', t) };
   }
-  if (t.tipo === 'protocolar') return { tipo: 'link', rotulo: 'Informar número', link: telaCompleta(t.ciclo_inicio ? 'reprotocolo' : 'protocolar_inicial', t) };
-  if (t.tipo === 'cadastro_cliente') return { tipo: 'link', rotulo: 'Cadastrar cliente', link: telaCompleta('protocolar_inicial', t) };
+  // Protocolo: o número CNJ e o fim do período são informados aqui mesmo. Sem responsável e prazo
+  // confirmados (triagem), o servidor recusa: a fila pede a atribuição primeiro.
+  if (t.tipo === 'protocolar') return t.precisa_triagem ? null : { tipo: 'protocolo', rotulo: 'Informar número' };
+  // O cadastro é feito na ficha do contrato novo; sem contrato ligado, só a tela completa resolve.
+  if (t.tipo === 'cadastro_cliente') {
+    return { tipo: 'link', rotulo: 'Cadastrar cliente', link: t.onboarding_id ? `/onboardings/${t.onboarding_id}` : telaCompleta('protocolar_inicial', t) };
+  }
   if (t.tipo === 'assinatura') return master ? { tipo: 'assinar', rotulo: 'Assinei no PJe' } : null;
-  if (t.tipo === 'demanda') return { tipo: 'link', rotulo: 'Abrir a petição', link: telaCompleta('peticoes', t) };
+  if (t.tipo === 'demanda') return { tipo: 'encaminhar', rotulo: 'Enviar para assinatura' };
   if (t.tipo === 'diligencia') return t.status === 'aguardando_retorno' ? { tipo: 'diligencia', rotulo: 'Registrar retorno' } : { tipo: 'diligencia', rotulo: 'Registrar resultado' };
   if (t.status === 'aguardando_validacao') return master ? { tipo: 'validar', rotulo: 'Validar' } : null;
   if (t.status === 'aguardando_retorno') return null;
@@ -91,6 +95,16 @@ function item(t, { master, comResponsavel }) {
     tese: t.produto_nome || null,
     processo_id: t.processo_id || null,
     acao: acaoDaTarefa(t, { master }),
+    tipo: t.tipo,
+    prazo_data: t.prazo || null,
+    triagem: Boolean(t.precisa_triagem),
+    // Dados que os formulários da fila precisam (protocolo e petição).
+    cliente_id: t.cliente_ref || null,
+    ciclo_inicio: t.ciclo_inicio ? String(t.ciclo_inicio).slice(0, 7) : null,
+    numeros_drive: Array.isArray(t.drive_numeros_encontrados) ? t.drive_numeros_encontrados.slice(0, 5) : [],
+    assinante_sugerido: t.assinante_sugerido || null,
+    // Master: pode mudar o prazo e cancelar qualquer tarefa aberta; gerar petição a partir de um prazo.
+    pode_gerar_peticao: master && ['prazo', 'prazo_pagamento'].includes(t.tipo) && Boolean(t.processo_id) && aba !== 'feitas',
   };
 }
 

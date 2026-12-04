@@ -18,7 +18,9 @@ export const DIAS_FEITAS = 7;
 const HOJE_BR = `(NOW() AT TIME ZONE 'America/Sao_Paulo')::date`;
 
 const CAMPOS = `t.id, t.tipo, t.subtipo, t.status, t.descricao, t.instrucao, t.observacao, t.observacao_devolucao,
-       t.atribuido_a, t.processo_id, t.publicacao_id, t.onboarding_id, t.ciclo_inicio,
+       t.atribuido_a, t.processo_id, t.publicacao_id, t.onboarding_id, to_char(t.ciclo_inicio, 'YYYY-MM-DD') AS ciclo_inicio,
+       t.precisa_triagem, t.drive_numeros_encontrados, t.assinante_sugerido,
+       COALESCE(t.cliente_id, cp.cliente_id, p.cliente_id, ob.cliente_id) AS cliente_ref,
        to_char(t.prazo_data, 'YYYY-MM-DD') AS prazo, (t.prazo_data - ${HOJE_BR})::int AS dias,
        COALESCE(p.numero, pub.numero_processo) AS processo_numero,
        COALESCE(cl.nome, tc.nome, oc.nome, pc.nome, ob.nome) AS cliente_nome,
@@ -99,6 +101,11 @@ export function criarTarefasFilaRouter({ banco = db, agora = () => new Date() } 
         ORDER BY t.concluida_em DESC
         LIMIT ${LIMITE_FEITAS}`, params);
 
+    // Quem pode conferir e assinar uma peça (para o envio da petição). Falha aqui não derruba a fila.
+    let assinantes = [];
+    try { assinantes = await banco.query(`SELECT id, nome FROM usuarios WHERE ativo = true AND perfil = 'master' ORDER BY nome`); }
+    catch (e) { console.error('[Tarefas] assinantes:', e.message); }
+
     const cortada = abertas.length > LIMITE_ABERTAS;
     res.json({
       ok: true,
@@ -107,6 +114,8 @@ export function criarTarefasFilaRouter({ banco = db, agora = () => new Date() } 
       pessoa,
       cortada,
       dias_feitas: DIAS_FEITAS,
+      eu: req.user.id,
+      assinantes: assinantes.map(u => ({ id: u.id, nome: u.nome })),
       ...montarFila({ abertas: cortada ? abertas.slice(0, LIMITE_ABERTAS) : abertas, feitas, master, escritorio, pessoa }),
     });
   });
