@@ -4957,3 +4957,5 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 **MCP 1.19.0:** `consultar_campanha`, `resumo_campanha`, `entes_campanha`, `atualizar_ente_campanha`.
 
 **Carga:** script `CAMPANHAS/BASE CONSOLIDADA - SISTEMA AM/_carregar_am.py` (lê `_vinculos.csv`, gerado por `_consolidar.py`).
+
+**PUBLICADO 04/12/2026 (ok digitado pelo Ramon nesta sessão: "Pode publicar"):** servidor `4cfab00` (migração `2026_12_04_campanha` aplicada; 11 entes no ar) e site `577feee` (tela `/campanha` no menu Comercial, resultado "Campanha" na Busca única, cartão "Campanha 551/916" na vitrine do login, conferido no ar). Carga `drive-20261204-1426`: 92.346 pessoas e 98.850 vínculos (100.915 linhas; cargos que normalizam igual viraram um vínculo), nada removido. Consulta de exemplo pela chave conferida (busca por primeiro e último nome → ficha com lei, teto, estimativa e avisos). **Não conferido:** a tela `/campanha` logada (o assistente não entra com senha) e as ferramentas MCP 1.19.0 (precisam reconectar o conector).
