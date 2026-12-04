@@ -96,13 +96,12 @@ const FRASES = {
 const ETAPA_GERAL = 'está em andamento e segue o curso normal';
 const DIAS_SEM_ANDAMENTO_TEXTO_GERAL = 90;
 
-// Textos aprovados pelo usuário em 04/12/2026 ("Aprovo os 4").
-// 1 e 2 respondem sozinhos; 3 e 4 avisam o cliente e o pedido continua indo para a equipe
-// (encaminhar=true com texto): a Clara nunca diz o resultado do recurso, valores nem datas de pagamento.
+// Textos aprovados pelo usuário em 04/12/2026 ("Aprovo 1 a 3"; o aviso de pagamento foi recusado:
+// fase de pagamento segue só com a equipe, sem texto). 1 e 2 respondem sozinhos; 3 avisa o cliente
+// e o pedido continua indo para a equipe (encaminhar=true com texto), sem dizer o resultado do recurso.
 const ETAPA_SEM_ANDAMENTOS = 'já foi protocolado e aguarda os primeiros andamentos do juízo';
 const ETAPA_ANDAMENTO_ANTIGO = 'aguarda a análise do juiz, sem movimentação recente. Nossa equipe acompanha de perto';
 const AVISO_RECURSO_JULGADO = 'já foi julgado, e nossa equipe jurídica fará contato para apresentar o resultado e os próximos passos';
-const AVISO_PAGAMENTO = 'está na fase de pagamento. Os detalhes dessa etapa são tratados diretamente pela nossa equipe jurídica, que fará contato com você';
 
 const RESULTADO = { procedente: 'julgado procedente', procedente_em_parte: 'julgado procedente em parte' };
 
@@ -134,7 +133,7 @@ export function resumirProcesso(processo, movimentacoes = [], agora = Date.now()
   const a = analisarAndamentos(movimentacoes, processo.situacao_atual);
   if (a.arquivado) return { ...base, motivo: 'arquivamento' };
   if (a.concluido) return { ...base, motivo: 'execucao_extinta' };
-  if (a.pagamento) return { ...base, motivo: 'pagamento', etapa: AVISO_PAGAMENTO, semData: true };
+  if (a.pagamento) return { ...base, motivo: 'pagamento' };
   if (a.recursoJulgado) return { ...base, motivo: 'resultado_recurso', etapa: AVISO_RECURSO_JULGADO, semData: true, sujeitoRecurso: true };
   // Trânsito em julgado só leva à frase da cobrança quando há procedência registrada (03/12/2026:
   // processos encerrados por desistência ou ausência à audiência eram informados como cobrança).
@@ -169,7 +168,7 @@ export function montarTextoCliente({ nome, resumo, outrosProcessos = 0 }) {
   const processo = outrosProcessos > 0 ? 'seu processo mais antigo em andamento' : 'seu processo';
   const sujeito = resumo.sujeitoRecurso ? `O recurso do ${processo}` : `O ${processo}`;
   const partes = [abertura, `${sujeito} ${resumo.etapa}.`];
-  // Aviso com encaminhamento à equipe (recurso julgado, pagamento) termina na promessa de contato.
+  // Aviso com encaminhamento à equipe (recurso julgado) termina na promessa de contato.
   if (resumo.encaminhar) return partes.join(' ');
   partes.push(resumo.semData || !resumo.ultimoAndamentoEm
     ? 'Qualquer novidade, avisamos por aqui.'

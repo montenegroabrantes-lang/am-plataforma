@@ -182,8 +182,7 @@ test('consulta pelo contato do Digisac', async () => {
   assert.equal(r.encontrado, true);
   assert.equal(r.encaminhar, true);
   assert.equal(r.motivo, 'pagamento');
-  assert.equal(r.encaminhar, true);
-  assert.match(r.texto, /está na fase de pagamento\. Os detalhes dessa etapa são tratados diretamente pela nossa equipe jurídica, que fará contato com você\.$/);
+  assert.equal(r.texto, undefined);
   assert.equal((await consultarProcessoParaCamila({ contactId: 'outro' }, banco)).encontrado, false);
 });
 
@@ -252,7 +251,7 @@ test('desistência e trânsito sem procedência vão para a equipe (03/12/2026)'
   assert.equal(cump.encaminhar, false);
 });
 
-test('textos aprovados em 04/12/2026: sem andamentos, andamento antigo, recurso julgado e pagamento', () => {
+test('textos aprovados em 04/12/2026: sem andamentos, andamento antigo e recurso julgado; pagamento sem texto', () => {
   const agora = new Date('2026-12-04T12:00:00Z').getTime();
   const sem = resumirProcesso(proc({ tribunal: 'TJPE', sync_status: 'aguardando_primeira_captura' }), []);
   assert.equal(sem.encaminhar, false);
@@ -267,11 +266,10 @@ test('textos aprovados em 04/12/2026: sem andamentos, andamento antigo, recurso 
   assert.equal(recurso.motivo, 'resultado_recurso');
   assert.equal(montarTextoCliente({ nome: 'MARIA SILVA', resumo: recurso, outrosProcessos: 1 }),
     'Maria, sou Clara, assistente da Abrantes & Montenegro. O recurso do seu processo mais antigo em andamento já foi julgado, e nossa equipe jurídica fará contato para apresentar o resultado e os próximos passos.');
+  // Fase de pagamento: sem texto, só equipe (aviso recusado pelo usuário em 04/12/2026).
   const pag = resumirProcesso(proc(), [mov('2026-06-01', 'Expedição de precatório/rpv')]);
   assert.equal(pag.encaminhar, true);
-  const textoPag = montarTextoCliente({ nome: 'MARIA SILVA', resumo: pag });
-  assert.equal(textoPag, 'Maria, sou Clara, assistente da Abrantes & Montenegro. O seu processo está na fase de pagamento. Os detalhes dessa etapa são tratados diretamente pela nossa equipe jurídica, que fará contato com você.');
-  assert.doesNotMatch(textoPag, /\d/);
+  assert.equal(pag.etapa, null);
   // Arquivamento, execução extinta e sentença desfavorável seguem sem texto.
   assert.equal(resumirProcesso(proc(), [mov('2026-06-01', 'Improcedência')]).etapa, null);
   assert.equal(resumirProcesso(proc(), [mov('2026-06-01', 'Arquivado Definitivamente')]).etapa, null);
