@@ -48,7 +48,8 @@ export const SITUACOES = {
 };
 const LISTADAS = ['cancelado', 'sem_sugestao', 'concluido_sem_processo'];
 
-export async function levantarElegiveis({ banco, hoje = new Date(), podeVerRestrito = false, limite = 20 }) {
+// comIds: a tela e a autorização precisam dos identificadores; o conector do chat não os recebe.
+export async function levantarElegiveis({ banco, hoje = new Date(), podeVerRestrito = false, limite = 20, comIds = false }) {
   const vinculos = await banco.query(
     `SELECT cp.id AS cliente_produto_id, cp.cliente_id, cp.produto_id, pr.nome AS tese, pr.intervalo_meses,
             c.nome AS cliente_nome, c.polo_passivo, c.vinculo_ativo,
@@ -87,7 +88,10 @@ export async function levantarElegiveis({ banco, hoje = new Date(), podeVerRestr
     t[r.situacao] += 1; t.meses += r.meses; if (r.meses_mais_5_anos) t.com_meses_mais_5_anos += 1; if (r.vinculo_encerrado) t.vinculo_encerrado += 1;
     porTese.set(v.tese, t);
     itens.push({ cliente: v.cliente_nome, tese: v.tese, ente: v.polo_passivo || null, situacao: r.situacao, periodo: `${r.ciclo_inicio.slice(0, 7)} a ${r.periodo_fim}`,
-      meses: r.meses, meses_mais_5_anos: r.meses_mais_5_anos, vinculo_encerrado: r.vinculo_encerrado, primeira_vez: r.primeira_vez });
+      meses: r.meses, meses_mais_5_anos: r.meses_mais_5_anos, vinculo_encerrado: r.vinculo_encerrado, primeira_vez: r.primeira_vez,
+      // Cadastro diz vínculo ativo e, ao mesmo tempo, registra data de fim: o aceite de ciclo já recusa esses.
+      cadastro_contraditorio: Boolean(v.vinculo_ativo && v.vinculo_fim),
+      ...(comIds ? { cliente_produto_id: v.cliente_produto_id, cliente_id: v.cliente_id, produto_id: v.produto_id, ciclo_inicio: r.ciclo_inicio } : {}) });
   }
   itens.sort((a, b) => a.periodo.localeCompare(b.periodo) || a.cliente.localeCompare(b.cliente, 'pt-BR'));
   const porEnte = [...agrupar(itens, i => i.ente || 'Sem ente no cadastro')].map(([ente, l]) => ({ ente, total: l.length })).sort((a, b) => b.total - a.total);

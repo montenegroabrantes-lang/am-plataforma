@@ -4896,3 +4896,13 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 - **Não testado:** as 3 consultas em Postgres real (sem banco local). Conferir pelo conector logo após publicar.
 - **Estrutura proposta, a decidir:** esteira no Comercial (Elegível → Autorizado → Documentos → Peça pronta → Protocolado); decisões abertas desde 28/09 (procuração nova, modelo por ente, pasta destino, quem aprova, regra de documentos); piloto com os 5 prontos.
 
+### 04/12/2026 — Re-protocolo: esteira, etapas Elegível e Autorizado (CONSTRUÍDO, NÃO PUBLICADO)
+
+**O que é:** na aba "Novo ciclo" do Comercial, a lista de quem tem período acumulado e está fora da fila (os 181 de 03/12), com filtros por ente, tese e nome, avisos (meses com mais de 5 anos, primeiro protocolo, vínculo encerrado) e autorização em lote pelo Master: responsável, primeiro prazo e quantos por semana. Só depois da autorização a tarefa nasce, já na fila Re-protocolo (`subtipo='ciclo_aceito'`), do período mais antigo ao mais novo.
+
+**Servidor:** `GET /api/reprotocolo/elegiveis` e `POST /api/reprotocolo/elegiveis/autorizar` (só sessão de Master; o conector do chat não autoriza nem recebe identificadores). `src/services/reprotocolo/autorizacao.js` recalcula a elegibilidade na hora, recusa cadastro contraditório (vínculo ativo com data de fim), "tarefa concluída sem processo" e quem já tem tarefa de protocolo aberta; máximo de 200 por vez; a sugestão cancelada fica como histórico. Com `REPROTOCOLO_EXIGE_CONFIRMACAO=true`, a tarefa nasce em "Novos ciclos" e segue o aceite de sempre.
+
+**Site:** `src/components/ElegiveisReprotocolo.jsx`, `src/lib/elegiveisReprotocolo.mjs`, encaixe em `comercial/page.js`.
+
+**Não testado:** o INSERT da autorização contra o banco real (testes usam banco simulado). Etapas Documentos, Peça pronta e Protocolado ainda não estão na esteira; dependem das decisões abertas (procuração nova, modelo por ente, pasta de destino, regra de documentos).
+

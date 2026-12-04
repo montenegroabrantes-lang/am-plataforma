@@ -11,9 +11,13 @@ import { registrarAuditoria } from '../middleware/auditoria.js';
 import { uuidValido } from '../utils/validacao.js';
 import { levantarReprotocolo, formatarLevantamento } from '../services/reprotocolo/levantamento.js';
 import { levantarElegiveis } from '../services/reprotocolo/elegiveis.js';
+import { autorizarElegiveis, LIMITE_AUTORIZACAO } from '../services/reprotocolo/autorizacao.js';
+import { resolverDemanda } from '../utils/demandas.js';
+import { vinculoUnicoAtivo } from '../utils/vinculos.js';
+import { dataCalendarioValida } from '../utils/diasUteis.js';
 import { conferirVinculoOficial } from '../services/reprotocolo/vinculoOficial.js';
 import {
-  verificarCiclos, confirmarCiclos, resumirResultado, totaisPorGrupo, salvarConferenciaOficial, vincularPastaAntiga, GRUPO,
+  verificarCiclos, confirmarCiclos, confirmacaoExigida, resumirResultado, totaisPorGrupo, salvarConferenciaOficial, vincularPastaAntiga, GRUPO,
 } from '../services/reprotocolo/verificacao.js';
 import {
   reservarPacotes, montarPacote, cancelarPacote, listarPacotes, obterPacote, cadastrarModelo, listarModelos, aprovarPacote, pacotesPorTarefas,
@@ -51,6 +55,11 @@ function limitadorFonteOficial() {
 export function criarReprotocoloRouter({
   levantar = levantarReprotocolo,
   elegiveis = (opcoes) => levantarElegiveis({ banco: db, ...opcoes }),
+  autorizar = (opcoes) => autorizarElegiveis({
+    banco: db, resolverDemanda, vinculoUnico: vinculoUnicoAtivo, exigeConfirmacao: confirmacaoExigida(),
+    levantar: (o) => levantarElegiveis({ banco: db, ...o }), ...opcoes,
+  }),
+  responsavelAtivo = (id) => db.queryOne(`SELECT id FROM usuarios WHERE id=$1 AND ativo=true`, [id]),
   conferir = conferirVinculoOficial,
   auditar = registrarAuditoria,
   limitador = limitadorFonteOficial(),
@@ -98,6 +107,43 @@ export function criarReprotocoloRouter({
       ip: req._ip,
     });
     res.json({ ...saida, gerado_em: new Date().toISOString() });
+  });
+
+  // GET /api/reprotocolo/elegiveis — a lista inteira para a tela do Comercial (com identificadores).
+  // Só sessão do AM: o conector lê os elegíveis pelo levantamento, sem identificadores.
+  router.get('/elegiveis', apenasSessao, async (req, res) => {
+    const dados = await elegiveis({ podeVerRestrito: Boolean(req.user.pode_marcar_restrito), limite: 5000, comIds: true });
+    await auditar({
+      usuarioId: req.user.id, acao: 'consultar_elegiveis_reprotocolo', entidade: 'tarefa',
+      valorDepois: { recuperaveis: dados.recuperaveis }, ip: req._ip,
+    });
+    res.json({ ok: true, ...dados, limite_autorizacao: LIMITE_AUTORIZACAO, gerado_em: new Date().toISOString() });
+  });
+
+  // POST /api/reprotocolo/elegiveis/autorizar — o Master devolve à fila os elegíveis escolhidos.
+  // Corpo: { itens: [{ cliente_produto_id, ciclo_inicio }], atribuido_a, prazo_inicial, por_semana }
+  router.post('/elegiveis/autorizar', apenasSessao, async (req, res) => {
+    const { itens, atribuido_a: atribuidoA, prazo_inicial: prazoInicial, por_semana: porSemanaBruto } = req.body || {};
+    if (!Array.isArray(itens) || !itens.length || itens.length > LIMITE_AUTORIZACAO
+      || itens.some(i => !uuidValido(i?.cliente_produto_id) || !dataCalendarioValida(String(i?.ciclo_inicio || '')))) {
+      return res.status(400).json({ ok: false, erro: `Selecione de 1 a ${LIMITE_AUTORIZACAO} casos válidos.` });
+    }
+    if (!uuidValido(atribuidoA)) return res.status(400).json({ ok: false, erro: 'Informe o responsável pelo protocolo.' });
+    if (!prazoInicial || !dataCalendarioValida(prazoInicial)) return res.status(400).json({ ok: false, erro: 'Informe a data inicial dos prazos.' });
+    if (!await responsavelAtivo(atribuidoA)) return res.status(400).json({ ok: false, erro: 'O responsável selecionado não está ativo.' });
+    const n = Number(porSemanaBruto);
+    const porSemana = Number.isInteger(n) && n > 0 ? Math.min(n, 100) : 10;
+
+    const r = await autorizar({
+      pedidos: itens.map(i => ({ cliente_produto_id: i.cliente_produto_id, ciclo_inicio: String(i.ciclo_inicio).slice(0, 10) })),
+      atribuidoA, prazoInicial, porSemana, usuarioId: req.user.id, podeVerRestrito: Boolean(req.user.pode_marcar_restrito),
+    });
+    await auditar({
+      usuarioId: req.user.id, acao: 'autorizar_elegiveis_reprotocolo', entidade: 'tarefa',
+      valorDepois: { criadas: r.criadas, recusadas: r.recusadas.length, ids: r.ids, atribuido_a: atribuidoA, prazo_inicial: prazoInicial, por_semana: porSemana, em_novos_ciclos: r.em_novos_ciclos },
+      ip: req._ip,
+    });
+    res.json({ ok: true, criadas: r.criadas, recusadas: r.recusadas, em_novos_ciclos: r.em_novos_ciclos });
   });
 
   // GET /api/reprotocolo/:tarefaId/vinculo-oficial[?atualizar=1] — UMA tarefa por chamada.
