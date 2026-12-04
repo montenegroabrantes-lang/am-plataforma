@@ -8,6 +8,7 @@ import { db as bancoPrazos } from '../db/index.js';
 import { reprocessarSincronizacaoCamila } from '../services/reprocessarSyncCamila.js';
 import { reprocessarSincronizacaoDrive } from '../services/reprocessarSyncDrive.js';
 import { verificarTokenGoogle } from '../services/google/verificarToken.js';
+import { verificarPushParado } from '../services/pushTJ/vigia.js';
 import { detectarProtocolosNoDrive } from '../services/drive/conciliacao.js';
 import { detectarIniciais } from '../services/comercial/inicial.js';
 import { despacharAvisos } from '../services/avisosAcervo.js';
@@ -56,6 +57,8 @@ export function criarAlertasWorker() {
     }
     if (job.name === 'verificar-token-google') {
       await verificarTokenGoogle();
+      // 04/12/2026: no mesmo horário (08h), confere se o Push do PJe parou de chegar.
+      await verificarPushParado();
     }
   }, { connection: redis, concurrency: 1 });
 }
