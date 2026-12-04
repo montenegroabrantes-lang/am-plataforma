@@ -28,6 +28,7 @@ import { aplicarDespachosConferencias } from './db/migracoes/despachosConferenci
 import { aplicarCessoesAtivos } from './db/migracoes/cessoesAtivos.js';
 import { aplicarComercialInicial } from './db/migracoes/comercialInicial.js';
 import { aplicarPrecatorioPjeId } from './db/migracoes/precatorioPjeId.js';
+import { aplicarCampanha } from './db/migracoes/campanha.js';
 import { aprovadoresConfigurados } from './services/reprotocolo/pacote.js';
 import { aplicarMigracaoSyncR06 } from './services/tribunal/syncMigracao.js';
 
@@ -1087,6 +1088,8 @@ async function iniciar() {
     await migrar('2026_12_01_cessoes_ativos', () => db.transaction(tx => aplicarCessoesAtivos(tx)));
     await migrar('2026_12_02_precatorio_pje_id', () => db.transaction(tx => aplicarPrecatorioPjeId(tx)));
     await migrar('2026_12_02_comercial_inicial', () => db.transaction(tx => aplicarComercialInicial(tx)));
+    // Base da campanha dos Temas 551 e 916: três tabelas novas e os 11 entes (lei e teto de RPV).
+    await migrar('2026_12_04_campanha', () => db.transaction(tx => aplicarCampanha(tx)));
 
     await migrar('2026_10_S03_sessao_revogavel', () => migrarSessaoRevogavel((sql) => db.execute(sql)));
     // S-13: gatilho de auditoria só-inserção, por último entre as migrações do esquema (ver o comentário do S-13 acima).

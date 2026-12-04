@@ -93,7 +93,7 @@ const RESULTADOS = ['pendente','procedente','parcialmente-procedente','improcede
 const TIPOS = ['inicial','emenda-inicial','impugnacao-contestacao','especificacao-provas','recurso-inominado','contrarrazoes','embargos-declaracao','apelacao','agravo','recurso-especial','recurso-extraordinario','memorial','cumprimento-sentenca','alvara','precatorio','cessao-credito','peticao-diversa'];
 
 function construirServidor(token) {
-  const s = new McpServer({ name: 'acervo-am-advogados', version: '1.18.0' });
+  const s = new McpServer({ name: 'acervo-am-advogados', version: '1.19.0' });
   if (ehChaveExterna(token)) {
     // Modo chave: ferramentas de fora do acervo não são registradas (chamar() também as recusa).
     const registrar = s.registerTool.bind(s);
@@ -679,6 +679,69 @@ function construirServidor(token) {
     },
     annotations: leitura,
   }, async a => saidaCompacta(await chamar('GET', `/acervo/relatorio${qs(a)}`, token)));
+
+  // ── Base da campanha dos Temas 551 e 916 (04/12/2026) ──
+  s.registerTool('consultar_campanha', {
+    title: 'Consultar pessoa da campanha 551/916 (estimativa, lei e teto de RPV)',
+    description: 'SÓ LEITURA. Acha um servidor temporário das listas da campanha dos Temas 551 e 916 (educação e saúde: '
+      + 'PB, PE, MA, AL, RN) pelo nome (completo, ou primeiro e último) ou pelo pessoa_id, e devolve cada vínculo: ente '
+      + 'devedor, cargo, admissão/saída ou ativo, meses, faixa em relação ao prazo legal, lei local de contratação, teto '
+      + 'de RPV do ente (ou "não conferido"), lote da Assertiva, se voltou com contato e a ESTIMATIVA INDICATIVA '
+      + '(remuneração × meses dos últimos 60 × 6%, faixa de 85% a 130%, comparada com o teto). A busca é por nome: '
+      + 'avise sobre possível homônimo. Com um único resultado, já traz a ficha completa. Não traz CPF, telefone nem '
+      + 'e-mail (ficam no Drive). Valores só para Master.',
+    inputSchema: {
+      nome: z.string().min(3).max(120).optional().describe('Nome da pessoa (completo, ou primeiro e último nome)'),
+      pessoa_id: z.string().uuid().optional().describe('id devolvido por uma busca anterior'),
+      limite: z.number().int().min(1).max(50).optional(),
+    },
+    annotations: leitura,
+  }, async ({ nome, pessoa_id: id, limite }) => {
+    if (id) return saidaCompacta(await chamar('GET', `/acervo/campanha/pessoas/${id}`, token));
+    if (!nome) return { content: [{ type: 'text', text: 'Informe nome ou pessoa_id.' }], isError: true };
+    const busca = await chamar('GET', `/acervo/campanha/pessoas${qs({ nome, limite })}`, token);
+    const lista = busca.dados?.resultados || [];
+    if (busca.status === 200 && lista.length === 1 && !busca.dados.mais_resultados) {
+      return saidaCompacta(await chamar('GET', `/acervo/campanha/pessoas/${lista[0].id}`, token));
+    }
+    return saidaCompacta(busca);
+  });
+
+  s.registerTool('resumo_campanha', {
+    title: 'Resumo da base da campanha 551/916',
+    description: 'SÓ LEITURA. Contagens da base da campanha dos Temas 551 e 916: pessoas, vínculos por ente (com a soma '
+      + 'das estimativas indicativas e a situação de RPV, só para Master), por lista e por situação de contato.',
+    inputSchema: {},
+    annotations: leitura,
+  }, async () => saidaCompacta(await chamar('GET', '/acervo/campanha/resumo', token)));
+
+  s.registerTool('entes_campanha', {
+    title: 'Entes da campanha 551/916 (lei local e teto de RPV)',
+    description: 'SÓ LEITURA. Os entes devedores da campanha com a lei de contratação temporária (número, artigo do '
+      + 'prazo máximo, situação: conferida ou não), o teto de RPV (valor só quando conferido) e quantos vínculos cada um tem.',
+    inputSchema: {},
+    annotations: leitura,
+  }, async () => saidaCompacta(await chamar('GET', '/acervo/campanha/entes', token)));
+
+  s.registerTool('atualizar_ente_campanha', {
+    title: 'Atualizar lei ou teto de RPV de um ente da campanha',
+    description: 'Master. Grava a lei local ou o teto de RPV de um ente da campanha depois de CONFERIDO na fonte oficial '
+      + '(nunca valor presumido). teto_conferido=true exige teto_rpv. Todas as estimativas do ente mudam na hora. '
+      + 'remuneracao_referencia = valor usado quando a folha não traz a remuneração da pessoa.',
+    inputSchema: {
+      codigo: z.string().regex(/^[A-Z]{2}-[A-Z-]{2,40}$/).describe('ex.: PB-JOAO-PESSOA (veja entes_campanha)'),
+      lei: z.string().max(500).optional(),
+      artigo_prazo: z.string().max(500).optional(),
+      prazo_meses: z.number().int().min(1).max(240).optional(),
+      lei_obs: z.string().max(500).optional(),
+      lei_conferida: z.boolean().optional(),
+      teto_rpv: z.number().positive().optional(),
+      teto_base: z.string().max(500).optional().describe('fundamento do teto (lei ou ato)'),
+      teto_conferido: z.boolean().optional(),
+      remuneracao_referencia: z.number().positive().optional(),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, async ({ codigo, ...campos }) => saida(await chamar('PATCH', `/acervo/campanha/entes/${codigo}`, token, campos)));
 
   s.registerTool('impacto_tese', {
     title: 'Impacto de uma tese (peças e processos)',

@@ -4942,3 +4942,17 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 
 **Testado:** suítes do servidor e do site, compilação, e a tela no navegador contra servidor simulado (lote, devolução, busca, canceladas, lote de assinatura, aceite de ciclo, endereço de emergência). **Não testado contra o banco real:** nada disso, nem a consulta ampliada da fila e `/fila/rotinas` das entregas anteriores do dia; o primeiro uso logado é o teste.
 
+
+### 04/12/2026 — Base da campanha dos Temas 551 e 916 (spec `BANCO DE DADOS/AM - Spec Base da Campanha Temas 551 e 916.md`)
+
+**Pedido do Ramon:** estruturar no AM a lista enriquecida da campanha (educação e saúde, PB/PE/MA/AL/RN) para a equipe ou o sistema acharem uma pessoa pelo nome e verem na hora a estimativa, a lei local e o teto de RPV. Ok dele: "pode criar o módulo e carregar a base".
+
+**Tabelas (migração `2026_12_04_campanha`):** `campanha_entes` (11 entes com lei, artigo do prazo, prazo em meses, teto de RPV só quando conferido, remuneração de referência opcional), `campanha_pessoas` (chave = nome normalizado das skills, único) e `campanha_vinculos` (pessoa + ente + cargo, único; situação, início ou primeiro mês visto, saída, meses, lista, lote da Assertiva, contato, remuneração da folha e fontes). Não guarda CPF, telefone, e-mail nem endereço.
+
+**Rotas (`routes/campanha.js`, montado em `/api/acervo/campanha`):** `GET /pessoas?nome=` (tokens em ordem, o primeiro no início), `GET /pessoas/:id`, `GET /entes`, `GET /resumo` (cache de 10 min), `PATCH /entes/:codigo` (Master), `POST /carga` (Master, até 1.000 linhas por chamada, upsert) e `POST /carga/concluir` (apaga o que não veio na carga; recusa se o total não bate). A chave do acervo alcança tudo isso (`acervo_leitura` / `acervo_edicao`).
+
+**Estimativa (`services/campanha.js`), calculada na consulta, nunca gravada:** remuneração × meses dentro dos últimos 60 × 6% (regra da calculadora da Camila), faixa de 85% a 130% arredondada a R$ 500, comparada com o teto conferido; teto não conferido = "teto de RPV não conferido". Sem remuneração na base: referência do ente, senão salário mínimo, com aviso e a remuneração-limite do teto. O júnior vê vínculo, lei e teto, sem remuneração nem valores.
+
+**MCP 1.19.0:** `consultar_campanha`, `resumo_campanha`, `entes_campanha`, `atualizar_ente_campanha`.
+
+**Carga:** script `CAMPANHAS/BASE CONSOLIDADA - SISTEMA AM/_carregar_am.py` (lê `_vinculos.csv`, gerado por `_consolidar.py`).

@@ -6,9 +6,11 @@ import { acervoRouter } from './acervo.js';
 //
 // - acervo_leitura: listar/buscar, ler peça, precedente ou argumento, catálogo de teses, impacto de
 //   uma tese (peças e processos), vigilância jurisprudencial, órgãos julgadores (com o êxito no juízo)
-//   e o painel de inteligência.
+//   e o painel de inteligência; desde 04/12/2026, a base da campanha dos Temas 551 e 916 (busca por nome,
+//   ficha, entes e resumo).
 // - acervo_edicao: criar e editar teses, peças, precedentes, argumentos, itens de vigilância e órgãos; registrar resultado;
-//   conferir precedente; arquivar peça ou precedente (desde a camada de conhecimento).
+//   conferir precedente; arquivar peça ou precedente (desde a camada de conhecimento); carga da base da
+//   campanha e edição de lei/teto de RPV dos entes (04/12/2026).
 // Fica de fora de propósito: Drive, prazos, protocolos, contexto do processo, restaurar arquivados
 // (só na tela) e qualquer registro de processo restrito (a chave nunca vê "restrito").
 const ID = '[0-9a-fA-F-]{36}';
@@ -26,6 +28,8 @@ const LEITURA = [
   new RegExp('^/cobertura$'),
   new RegExp('^/produtos$'),
   new RegExp(`^/(pecas|precedentes|argumentos|vigilancia|orgaos)/${ID}$`),
+  new RegExp('^/campanha/(pessoas|entes|resumo)$'),
+  new RegExp(`^/campanha/pessoas/${ID}$`),
 ];
 const EDICAO = {
   POST: [
@@ -34,6 +38,7 @@ const EDICAO = {
     new RegExp(`^/pecas/${ID}/decisao$`),
     new RegExp('^/decisoes-publicacoes/reprocessar$'),
     new RegExp('^/cobertura/cadastrar$'),
+    new RegExp('^/campanha/carga(/concluir)?$'),
   ],
   PATCH: [
     new RegExp(`^/(pecas|precedentes|argumentos|vigilancia|orgaos)/${ID}$`),
@@ -41,6 +46,7 @@ const EDICAO = {
     new RegExp(`^/precedentes/${ID}/conferir$`),
     new RegExp(`^/teses/${SLUG}$`),
     new RegExp(`^/produtos/${ID}/tese$`),
+    new RegExp('^/campanha/entes/[A-Z]{2}-[A-Z-]{2,40}$'),
   ],
 };
 

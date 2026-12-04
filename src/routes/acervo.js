@@ -11,8 +11,12 @@ import { deletarEventoCalendar } from '../services/calendar/index.js';
 import { enfileirarAviso, montarAvisoVigilancia, despacharEmSeguida, montarLinhaDecisao, montarAvisoTese, ESPERA_AGRUPAR_DECISOES_MIN } from '../services/avisosAcervo.js';
 import { concluirTarefaComNumero } from './tarefas.js';
 import { cnjParaMensagem } from '../services/mensagensAlerta.js';
+import { campanhaRouter } from './campanha.js';
 
 export const acervoRouter = Router();
+
+// Base da campanha dos Temas 551 e 916 (04/12/2026): servidores das listas, lei local e teto de RPV.
+acervoRouter.use('/campanha', campanhaRouter);
 
 const TIPOS = new Set(['inicial','emenda-inicial','impugnacao-contestacao','especificacao-provas','recurso-inominado','contrarrazoes','embargos-declaracao','apelacao','agravo','recurso-especial','recurso-extraordinario','memorial','cumprimento-sentenca','alvara','precatorio','cessao-credito','peticao-diversa']);
 const RESULTADOS = new Set(['pendente','procedente','parcialmente-procedente','improcedente','provido','parcialmente-provido','desprovido','nao-conhecido','extinto-sem-merito','acordo','desistencia']);
