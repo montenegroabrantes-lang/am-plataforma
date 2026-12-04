@@ -86,3 +86,32 @@ test('mais tarefas que o limite: corta e avisa', async () => {
   const { corpo } = await chamar({ id: 'm1', perfil: 'master' });
   assert.deepEqual([corpo.cortada, corpo.totais.fazer], [true, LIMITE_ABERTAS]);
 });
+
+test('rotinas: só Master; junta despachos, decisões, precatórios e recursos, respeitando o sigilo', async () => {
+  assert.equal((await chamar({ id: 'j1', perfil: 'junior' }, '/rotinas')).status, 403);
+  const bancoRotinas = {
+    async queryOne() { return { id: 'v1', executada_em: '2026-12-04T18:00:00Z' }; },
+    async query(sql, params = []) {
+      consultas.push({ sql: sql.replace(/\s+/g, ' '), params });
+      if (sql.includes('despachos_itens')) return [{ id: 1, folha: 'assinaturas', observacao: 'Peça', processo_numero: 'N', cliente_nome: 'MARIA', cliente_cpf: '123' }];
+      if (sql.includes('FROM publicacoes')) return [{ id: 2, tipo_documento: 'Sentença' }];
+      if (sql.includes('FROM precatorios')) throw new Error('coluna inexistente');
+      return [{ processo_id: 'p1', processo_numero: 'N2', cliente_nome: 'JOSE' }];
+    },
+  };
+  const app2 = express();
+  app2.use('/api/tarefas/fila', autenticar, criarTarefasFilaRouter({ banco: bancoRotinas, agora: () => new Date('2026-12-04T15:00:00Z') }));
+  const s2 = app2.listen(0);
+  try {
+    const token = jwt.sign({ id: 'm1', perfil: 'master', email: 'm@exemplo.com' }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const r = await fetch(`http://127.0.0.1:${s2.address().port}/api/tarefas/fila/rotinas`, { headers: { Authorization: `Bearer ${token}` } });
+    const corpo = await r.json();
+    assert.equal(r.status, 200);
+    assert.deepEqual(corpo.grupos.map(g => [g.chave, g.total]), [['assinar', 1], ['decisao', 1], ['recurso', 1]]);
+    assert.deepEqual(corpo.falhas, ['precatorios']); // uma fonte fora não derruba as outras
+    assert.equal(JSON.stringify(corpo).includes('cpf'), false);
+    const despacho = consultas.find(c => c.sql.includes('despachos_itens'));
+    assert.deepEqual(despacho.params, ['v1', 'Conferir antes de despachar']);
+    assert.match(despacho.sql, /visibilidade/); // Master comum não vê processo restrito
+  } finally { s2.close(); }
+});

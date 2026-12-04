@@ -26,15 +26,22 @@ test('ação: Master conclui e valida; Júnior entrega e nunca conclui', () => {
   for (const status of ['concluida', 'bloqueada', 'aguardando_retorno']) assert.equal(acaoDaTarefa(t({ status }), { master: true }), null);
 });
 
+test('ação: assinatura, confirmação de protocolo e diligência são feitas na própria fila', () => {
+  const acao = (x, master = true) => acaoDaTarefa(t(x), { master });
+  assert.deepEqual(acao({ tipo: 'assinatura' }), { tipo: 'assinar', rotulo: 'Assinei no PJe' });
+  assert.equal(acao({ tipo: 'assinatura' }, false), null);
+  assert.deepEqual(acao({ tipo: 'assinatura', status: 'aguardando_protocolo' }), { tipo: 'confirmar_protocolo', rotulo: 'Confirmar protocolo' });
+  assert.equal(acao({ tipo: 'assinatura', status: 'aguardando_protocolo' }, false), null);
+  assert.deepEqual(acao({ tipo: 'diligencia' }, false), { tipo: 'diligencia', rotulo: 'Registrar resultado' });
+  assert.deepEqual(acao({ tipo: 'diligencia', status: 'aguardando_retorno' }), { tipo: 'diligencia', rotulo: 'Registrar retorno' });
+});
+
 test('ação: fluxos com formulário abrem a tela completa, nunca concluem aqui', () => {
   const link = (x) => acaoDaTarefa(t({ cliente_nome: 'Maria & Cia', ...x }), { master: true });
   assert.deepEqual(link({ tipo: 'protocolar' }), { tipo: 'link', rotulo: 'Informar número', link: '/tarefas?visao=protocolar_inicial&busca=Maria+%26+Cia' });
   assert.match(link({ tipo: 'protocolar', ciclo_inicio: '2026-01-01' }).link, /visao=reprotocolo/);
   assert.match(link({ tipo: 'cadastro_cliente' }).link, /visao=protocolar_inicial/);
-  assert.match(link({ tipo: 'assinatura' }).link, /visao=validacao/);
-  assert.match(link({ tipo: 'assinatura', status: 'aguardando_validacao' }).link, /visao=validacao/);
   assert.match(link({ tipo: 'demanda' }).link, /visao=peticoes/);
-  assert.match(link({ tipo: 'diligencia' }).link, /visao=diligencias/);
   assert.match(link({ tipo: 'demanda', status: 'aguardando_protocolo' }).rotulo, /Confirmar protocolo/);
   assert.equal(link({ tipo: 'tipo_novo' }).tipo, 'link');
   assert.equal(acaoDaTarefa(t({ tipo: 'protocolar', cliente_nome: null, processo_numero: null }), { master: true }).link, '/tarefas?visao=protocolar_inicial');

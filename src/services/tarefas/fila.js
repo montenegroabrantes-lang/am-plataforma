@@ -1,7 +1,8 @@
 // Fila simples de tarefas (reformulação da aba Tarefas, etapa 1). Tudo puro, só leitura.
 // Três abas (Para fazer, Aguardando, Feitas), grupos por momento e UMA ação principal por tarefa.
-// Os fluxos com formulário próprio (protocolo, cadastro, assinatura, petição, diligência) continuam
-// na tela completa: aqui a ação deles é um link para lá.
+// Assinatura, confirmação de protocolo e diligência são feitas aqui mesmo (etapa 2). Os fluxos com
+// formulário grande (protocolo com número, cadastro do cliente e petição) continuam na tela completa:
+// aqui a ação deles é um link para lá.
 
 const ESPERA = {
   aguardando_validacao: 'Aguardando validação',
@@ -54,12 +55,16 @@ const telaCompleta = (visao, t) => {
 export function acaoDaTarefa(t, { master }) {
   if (t.status === 'concluida') return null;
   if (t.status === 'bloqueada') return null;
-  if (t.status === 'aguardando_protocolo') return { tipo: 'link', rotulo: 'Confirmar protocolo', link: telaCompleta('peticoes', t) };
+  // Peça assinada: o Master confirma o protocolo aqui mesmo; quem quiser agendar a diligência junto usa a tela completa.
+  if (t.status === 'aguardando_protocolo') {
+    if (t.tipo === 'assinatura') return master ? { tipo: 'confirmar_protocolo', rotulo: 'Confirmar protocolo' } : null;
+    return { tipo: 'link', rotulo: 'Confirmar protocolo', link: telaCompleta('peticoes', t) };
+  }
   if (t.tipo === 'protocolar') return { tipo: 'link', rotulo: 'Informar número', link: telaCompleta(t.ciclo_inicio ? 'reprotocolo' : 'protocolar_inicial', t) };
   if (t.tipo === 'cadastro_cliente') return { tipo: 'link', rotulo: 'Cadastrar cliente', link: telaCompleta('protocolar_inicial', t) };
-  if (t.tipo === 'assinatura') return { tipo: 'link', rotulo: 'Assinar', link: telaCompleta('validacao', t) };
+  if (t.tipo === 'assinatura') return master ? { tipo: 'assinar', rotulo: 'Assinei no PJe' } : null;
   if (t.tipo === 'demanda') return { tipo: 'link', rotulo: 'Abrir a petição', link: telaCompleta('peticoes', t) };
-  if (t.tipo === 'diligencia') return { tipo: 'link', rotulo: 'Registrar resultado', link: telaCompleta('diligencias', t) };
+  if (t.tipo === 'diligencia') return t.status === 'aguardando_retorno' ? { tipo: 'diligencia', rotulo: 'Registrar retorno' } : { tipo: 'diligencia', rotulo: 'Registrar resultado' };
   if (t.status === 'aguardando_validacao') return master ? { tipo: 'validar', rotulo: 'Validar' } : null;
   if (t.status === 'aguardando_retorno') return null;
   if (!SIMPLES.has(t.tipo)) return { tipo: 'link', rotulo: 'Abrir', link: telaCompleta('equipe', t) };

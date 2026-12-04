@@ -4906,3 +4906,15 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 
 **Não testado:** o INSERT da autorização contra o banco real (testes usam banco simulado). Etapas Documentos, Peça pronta e Protocolado ainda não estão na esteira; dependem das decisões abertas (procuração nova, modelo por ente, pasta de destino, regra de documentos).
 
+### 04/12/2026 — Tarefas, etapas 2 (parte) e 3: rotinas na fila e ações diretas (CONSTRUÍDO, NÃO PUBLICADO)
+
+**Etapa 1 confirmada em produção:** `GET /api/tarefas/fila` respondeu 200 em 04/12 às 11h50 (registros HTTP do site).
+
+**Etapa 3 — rotinas na fila:** `GET /api/tarefas/fila/rotinas` (só Master, só leitura) e `services/tarefas/rotinas.js`. A aba "Das rotinas" da fila mostra o que as rotinas deixaram para o escritório: assinar no PJe, conferir antes de despachar e diligências (última varredura de despachos), decisões novas não lidas (publicações), pendências de precatórios e recursos com baixa definitiva (2º grau). **Decisão de desenho:** não são linhas da tabela `tarefas`; cada item é lido na hora e some sozinho quando a rotina deixa de trazê-lo, o que evita duplicar e ter de encerrar tarefas a cada varredura. Consequência: não têm responsável nem prazo. Cada fonte é lida à parte; se uma falhar, as outras aparecem e a tela avisa.
+
+**Etapa 2 (parte) — ações diretas na fila:** assinatura ("Assinei no PJe", `PATCH /:id/assinar`), confirmação de protocolo da peça assinada (`POST /:id/confirmar-protocolo`, sem agendar diligência), registro de diligência com canal, resultado e "ainda aguardo retorno" (`PATCH /:id/concluir-diligencia`) e "Nova tarefa" simples (`POST /api/tarefas`, tipo `geral`). Novos ciclos já estão no Comercial.
+
+**O que ainda depende da tela antiga (falta para a etapa 4):** protocolo com número do processo (`concluir-com-numero`, com valores sugeridos e vínculo), cadastro do cliente, petição (gerar demanda, encaminhar para assinatura), aceitar/adiar/devolver ciclo um a um, triagem, mudar prazo, cancelar, observação, ações em lote e sincronização do calendário. A tela antiga NÃO foi desligada.
+
+**Não testado:** a consulta nova de despachos (`despachos_itens` com `bloco`) contra o banco real; as demais consultas são as mesmas da tela Hoje.
+
