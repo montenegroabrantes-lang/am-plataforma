@@ -4906,7 +4906,7 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 
 **Não testado:** o INSERT da autorização contra o banco real (testes usam banco simulado). Etapas Documentos, Peça pronta e Protocolado ainda não estão na esteira; dependem das decisões abertas (procuração nova, modelo por ente, pasta de destino, regra de documentos).
 
-### 04/12/2026 — Tarefas, etapas 2 (parte) e 3: rotinas na fila e ações diretas (CONSTRUÍDO, NÃO PUBLICADO)
+### 04/12/2026 — Tarefas, etapas 2 (parte) e 3: rotinas na fila e ações diretas (PUBLICADO 04/12, servidor `0046b72`, site `c9d729b`)
 
 **Etapa 1 confirmada em produção:** `GET /api/tarefas/fila` respondeu 200 em 04/12 às 11h50 (registros HTTP do site).
 
