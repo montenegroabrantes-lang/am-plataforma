@@ -92,7 +92,7 @@ export function cartaoDoFechamento(o, tarefas, agora, limites = LIMITES_DIAS) {
     id: `fechamento:${o.id}`, tipo: 'fechamento', coluna, nome: o.cliente_nome || o.nome || 'Sem nome', valor: o.valor_fechado ?? null,
     detalhe, responsavel: coluna === 'cadastro' ? o.responsavel_cadastro_nome || null : o.responsavel_protocolo_nome || null,
     proximo_passo: passo,
-    link: coluna === 'cadastro' ? `/onboardings/${o.id}` : coluna === 'protocolo' || coluna === 'inicial' ? `/tarefas?onboarding_id=${o.id}&tipo=protocolar` : (o.cliente_nome ? `/clientes?busca=${encodeURIComponent(o.cliente_nome)}` : null),
+    link: coluna === 'cadastro' ? `/onboardings/${o.id}` : coluna === 'protocolo' || coluna === 'inicial' ? `/tarefas?onboarding_id=${o.id}` : (o.cliente_nome ? `/clientes?busca=${encodeURIComponent(o.cliente_nome)}` : null),
     desde,
   }, agora, limites);
 }

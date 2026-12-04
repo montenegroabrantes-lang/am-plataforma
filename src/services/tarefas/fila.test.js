@@ -42,9 +42,9 @@ test('ação: protocolo e petição têm formulário na fila; cadastro abre a fi
   assert.equal(acao({ tipo: 'protocolar', precisa_triagem: true }), null); // falta responsável e prazo
   assert.deepEqual(acao({ tipo: 'demanda' }), { tipo: 'encaminhar', rotulo: 'Enviar para assinatura' });
   assert.equal(acao({ tipo: 'cadastro_cliente', onboarding_id: 'ob1' }).link, '/onboardings/ob1');
-  assert.match(acao({ tipo: 'cadastro_cliente', cliente_nome: 'Maria & Cia' }).link, /visao=protocolar_inicial&busca=Maria\+%26\+Cia/);
-  assert.match(acao({ tipo: 'demanda', status: 'aguardando_protocolo' }).rotulo, /Confirmar protocolo/);
-  assert.equal(acao({ tipo: 'tipo_novo' }).tipo, 'link');
+  assert.equal(acao({ tipo: 'cadastro_cliente' }), null);
+  assert.equal(acao({ tipo: 'demanda', status: 'aguardando_protocolo' }), null);
+  assert.equal(acao({ tipo: 'tipo_novo' }).tipo, 'concluir'); // nenhum botão leva mais à tela antiga
 });
 
 test('minhas: grupos na ordem, sem responsável nem resumo de pessoas', () => {

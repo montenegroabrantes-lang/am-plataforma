@@ -10,7 +10,6 @@ const ESPERA = {
   bloqueada: 'Aguardando o cadastro do cliente',
 };
 export const GRUPOS = ['Atrasadas', 'Hoje', 'Esta semana', 'Depois', 'Sem prazo'];
-const SIMPLES = new Set(['geral', 'prazo', 'prazo_pagamento']);
 
 export function abaDaTarefa(t) {
   if (t.status === 'concluida') return 'feitas';
@@ -42,13 +41,6 @@ export function origemDaTarefa(t) {
   return 'Manual';
 }
 
-const telaCompleta = (visao, t) => {
-  const q = new URLSearchParams({ visao });
-  const busca = t.cliente_nome || t.processo_numero;
-  if (busca) q.set('busca', busca);
-  return `/tarefas?${q}`;
-};
-
 // Ação principal. `concluir` e `validar` gravam "concluida" (só Master); `entregar` manda para
 // validação (Júnior); `link` abre o fluxo próprio na tela completa.
 export function acaoDaTarefa(t, { master }) {
@@ -56,22 +48,18 @@ export function acaoDaTarefa(t, { master }) {
   if (t.status === 'bloqueada') return null;
   // Peça assinada: o Master confirma o protocolo aqui mesmo; quem quiser agendar a diligência junto usa a tela completa.
   if (t.status === 'aguardando_protocolo') {
-    if (t.tipo === 'assinatura') return master ? { tipo: 'confirmar_protocolo', rotulo: 'Confirmar protocolo' } : null;
-    return { tipo: 'link', rotulo: 'Confirmar protocolo', link: telaCompleta('peticoes', t) };
+    return t.tipo === 'assinatura' && master ? { tipo: 'confirmar_protocolo', rotulo: 'Confirmar protocolo' } : null;
   }
   // Protocolo: o número CNJ e o fim do período são informados aqui mesmo. Sem responsável e prazo
   // confirmados (triagem), o servidor recusa: a fila pede a atribuição primeiro.
   if (t.tipo === 'protocolar') return t.precisa_triagem ? null : { tipo: 'protocolo', rotulo: 'Informar número' };
-  // O cadastro é feito na ficha do contrato novo; sem contrato ligado, só a tela completa resolve.
-  if (t.tipo === 'cadastro_cliente') {
-    return { tipo: 'link', rotulo: 'Cadastrar cliente', link: t.onboarding_id ? `/onboardings/${t.onboarding_id}` : telaCompleta('protocolar_inicial', t) };
-  }
+  // O cadastro é feito na ficha do contrato novo; sem contrato ligado não há o que abrir (resta cancelar).
+  if (t.tipo === 'cadastro_cliente') return t.onboarding_id ? { tipo: 'link', rotulo: 'Cadastrar cliente', link: `/onboardings/${t.onboarding_id}` } : null;
   if (t.tipo === 'assinatura') return master ? { tipo: 'assinar', rotulo: 'Assinei no PJe' } : null;
   if (t.tipo === 'demanda') return { tipo: 'encaminhar', rotulo: 'Enviar para assinatura' };
   if (t.tipo === 'diligencia') return t.status === 'aguardando_retorno' ? { tipo: 'diligencia', rotulo: 'Registrar retorno' } : { tipo: 'diligencia', rotulo: 'Registrar resultado' };
   if (t.status === 'aguardando_validacao') return master ? { tipo: 'validar', rotulo: 'Validar' } : null;
   if (t.status === 'aguardando_retorno') return null;
-  if (!SIMPLES.has(t.tipo)) return { tipo: 'link', rotulo: 'Abrir', link: telaCompleta('equipe', t) };
   return master ? { tipo: 'concluir', rotulo: 'Concluir' } : { tipo: 'entregar', rotulo: 'Marcar como feita' };
 }
 
@@ -96,6 +84,9 @@ function item(t, { master, comResponsavel }) {
     processo_id: t.processo_id || null,
     acao: acaoDaTarefa(t, { master }),
     tipo: t.tipo,
+    onboarding_id: t.onboarding_id || null,
+    observacao: t.observacao || null,
+    pode_devolver: master && t.status === 'aguardando_validacao',
     prazo_data: t.prazo || null,
     triagem: Boolean(t.precisa_triagem),
     // Dados que os formulários da fila precisam (protocolo e petição).

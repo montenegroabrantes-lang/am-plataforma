@@ -40,7 +40,7 @@ test('fechamento: protocolo conta do cadastro concluído e avisa o que já está
   assert.deepEqual([c.dias, c.atrasado, c.responsavel], [10, true, 'Bia']);
   assert.equal(c.detalhe, '1 de 2 ações protocoladas · 1 já no Drive, falta o número');
   assert.equal(c.proximo_passo, 'Informar o número do processo');
-  assert.equal(c.link, '/tarefas?onboarding_id=o2&tipo=protocolar');
+  assert.equal(c.link, '/tarefas?onboarding_id=o2');
 });
 
 test('quadro: oito colunas na ordem, mais parados primeiro, contagem de atrasados', () => {
@@ -72,7 +72,7 @@ test('inicial: só quando a pasta foi lida e não tem peça; sem leitura, peça 
   const o = { id: 'o', status: 'protocolo_pendente', fechado_em: ha(40), inicial_verificada_em: ha(0), inicial_total: 0 };
   const c = cartaoDoFechamento(o, t, agora);
   assert.deepEqual([c.coluna, c.dias, c.limite_dias, c.atrasado, c.proximo_passo, c.link],
-    ['inicial', 10, null, false, 'Preparar a inicial', '/tarefas?onboarding_id=o&tipo=protocolar']);
+    ['inicial', 10, null, false, 'Preparar a inicial', '/tarefas?onboarding_id=o']);
   assert.equal(cartaoDoFechamento({ ...o, inicial_verificada_em: null }, t, agora).coluna, 'protocolo');
   const pronta = cartaoDoFechamento({ ...o, inicial_total: 2, inicial_pronta_em: ha(3) }, t, agora);
   assert.deepEqual([pronta.coluna, pronta.dias, pronta.detalhe], ['protocolo', 3, '0 de 1 ações protocoladas · 2 iniciais na pasta']);

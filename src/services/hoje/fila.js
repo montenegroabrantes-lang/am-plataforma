@@ -57,7 +57,7 @@ export function montarHoje({ tarefas = [], assinaturas = [], publicacoes = [], a
     return { grupo: 'protocolar', id: `tarefa:${t.id}`, titulo: noDrive ? 'Informar o número do processo (já protocolado no Drive)' : (t.descricao || 'Protocolar ação'),
       sub: t.cliente_nome || null, quando: parado === null ? 'sem data' : parado === 0 ? 'criada hoje' : `aberta há ${plural(parado, 'dia', 'dias')}`,
       atrasado: false, responsavel: t.responsavel_nome || null, acao: noDrive ? 'Informar número' : 'Protocolar',
-      link: `/tarefas?tipo=protocolar&busca=${encodeURIComponent(t.cliente_nome || '')}`, _ordem: (noDrive ? -1e6 : 0) + (parado ?? 0) };
+      link: `/tarefas?busca=${encodeURIComponent(t.cliente_nome || '')}`, _ordem: (noDrive ? -1e6 : 0) + (parado ?? 0) };
   }).sort((a, b) => a._ordem - b._ordem);
   const noDrive = protocolos.filter(p => p._ordem < -1e5).length;
 

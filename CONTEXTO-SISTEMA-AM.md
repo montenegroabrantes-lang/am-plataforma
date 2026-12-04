@@ -4929,3 +4929,15 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 
 **Não testado:** as colunas novas da consulta da fila (`precisa_triagem`, `drive_numeros_encontrados`, `assinante_sugerido`) e a lista de assinantes contra o banco real. Se a consulta principal falhar, a tela mostra o atalho para a tela completa.
 
+### 04/12/2026 — Tarefas: tela antiga desligada, o restante veio para a fila (PUBLICADO 04/12)
+
+**Decisão do Ramon (04/12):** "traga o restante para a fila e desligue a tela antiga". `/tarefas` abre sempre a fila (`FilaTarefas.jsx`). Nenhum botão ou atalho leva à tela antiga. Ela só abre pelo endereço de emergência `/tarefas?tela=antiga` (aviso amarelo no topo), até `TarefasCompleta.js` ser apagado depois de um período de uso.
+
+**O que veio para a fila (`tarefas/FerramentasFila.jsx`):** busca por cliente, processo ou assunto (`?busca=`), filtro por contrato (`?onboarding_id=`), "Selecionar várias" com ações em lote (passar para pessoa, mudar prazo, concluir, cancelar: `PATCH /api/tarefas/lote` e `POST /lote/concluir`, com confirmação), "Lote para assinatura" (`POST /lote-assinatura`), observação (`PATCH /:id/observacao`), "Devolver para ajuste" do Master (`PATCH /:id/status` com `devolvida`), "Ver canceladas" e restaurar com motivo (`POST /lote/restaurar`), processo na Nova tarefa (`processo_id`), "Enviar os prazos à agenda do Google" (`POST /sincronizar-calendar`).
+
+**Ciclos de re-protocolo saíram de Tarefas e ficam em Comercial > Novo ciclo (`components/CiclosComercial.jsx`):** aguardando aceite (Aceitar com responsável e prazo, Adiar com data e justificativa) e autorizados aguardando protocolo (Informar número abre a fila filtrada pelo cliente, Devolver). Usa as rotas antigas `/:id/ciclo/aceitar|adiar|devolver` e `GET /api/tarefas?fila=ciclos|reprotocolo`.
+
+**Servidor:** `acaoDaTarefa` não devolve mais o tipo `link` para a tela completa; o item da fila ganhou `onboarding_id`, `observacao` e `pode_devolver`. Os atalhos de Hoje e do quadro Comercial apontam para `/tarefas?busca=…` ou `/tarefas?onboarding_id=…` (antes `tipo=protocolar` da tela antiga). A vitrine do login ganhou o recurso "Tarefas".
+
+**Testado:** suítes do servidor e do site, compilação, e a tela no navegador contra servidor simulado (lote, devolução, busca, canceladas, lote de assinatura, aceite de ciclo, endereço de emergência). **Não testado contra o banco real:** nada disso, nem a consulta ampliada da fila e `/fila/rotinas` das entregas anteriores do dia; o primeiro uso logado é o teste.
+
