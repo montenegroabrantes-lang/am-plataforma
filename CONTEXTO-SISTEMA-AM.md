@@ -4918,7 +4918,7 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 
 **Não testado:** a consulta nova de despachos (`despachos_itens` com `bloco`) contra o banco real; as demais consultas são as mesmas da tela Hoje.
 
-### 04/12/2026 — Tarefas, etapa 2 completa: formulários na fila (CONSTRUÍDO, NÃO PUBLICADO)
+### 04/12/2026 — Tarefas, etapa 2 completa: formulários na fila (PUBLICADO 04/12, servidor `35f6498`, site `5fffdc3`)
 
 **O que entrou na fila simples:** protocolo com número CNJ, fim do período, escolha do vínculo e valores (`PATCH /:id/concluir-com-numero`); envio da petição para assinatura (`PATCH /:id/encaminhar-assinatura`); gerar petição a partir de um prazo (`POST /:id/gerar-demanda`); mudar prazo (`PATCH /:id/responsavel`) e cancelar com motivo (`PATCH /:id/status`). O cadastro do cliente abre a ficha do contrato (`/onboardings/:id`). Site: `tarefas/FormulariosFila.jsx`. Nenhuma rota de gravação nova: são as mesmas da tela antiga.
 
