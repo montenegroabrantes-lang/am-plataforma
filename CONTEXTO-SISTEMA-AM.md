@@ -4896,7 +4896,7 @@ permitir que ela entre). Novo arquivo `src/middleware/perfilJunior.js` concentra
 - **Não testado:** as 3 consultas em Postgres real (sem banco local). Conferir pelo conector logo após publicar.
 - **Estrutura proposta, a decidir:** esteira no Comercial (Elegível → Autorizado → Documentos → Peça pronta → Protocolado); decisões abertas desde 28/09 (procuração nova, modelo por ente, pasta destino, quem aprova, regra de documentos); piloto com os 5 prontos.
 
-### 04/12/2026 — Re-protocolo: esteira, etapas Elegível e Autorizado (CONSTRUÍDO, NÃO PUBLICADO)
+### 04/12/2026 — Re-protocolo: esteira, etapas Elegível e Autorizado (PUBLICADO 04/12, servidor `daefc53`, site `6a35591`)
 
 **O que é:** na aba "Novo ciclo" do Comercial, a lista de quem tem período acumulado e está fora da fila (os 181 de 03/12), com filtros por ente, tese e nome, avisos (meses com mais de 5 anos, primeiro protocolo, vínculo encerrado) e autorização em lote pelo Master: responsável, primeiro prazo e quantos por semana. Só depois da autorização a tarefa nasce, já na fila Re-protocolo (`subtipo='ciclo_aceito'`), do período mais antigo ao mais novo.
 
