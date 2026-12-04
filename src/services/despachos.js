@@ -11,6 +11,71 @@ export const FOLHAS = ['assinaturas', 'gabinete', 'cartorio', 'outros', 'diligen
 const NUMERO_CNJ = /^\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}$/;
 const MAX_ITENS = 2000;
 const MAX_ACERVOS = 5000;
+const MAX_ANDAMENTOS = 8000;
+
+// Andamentos lidos nos autos do PJe (1º grau). Chave de comparação: sem o nome do documento,
+// sem acento e sem caixa, para não repetir o que já chegou pelo e-mail do tribunal (Push).
+export const chaveAndamento = (t) => String(t || '').replace(/\[doc:[^\]]*\]/gi, '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Recebe [{ numero, linhas: [{ data: 'aaaa-mm-dd', texto }] }], com as linhas da mais recente para a
+// mais antiga, e devolve linhas prontas com horário fixo (12h mais a posição no dia), para a ordem
+// dentro do dia se manter e o reenvio da mesma leitura não duplicar.
+export function normalizarAndamentos(entrada) {
+  const saida = [];
+  for (const proc of Array.isArray(entrada) ? entrada : []) {
+    const numero = texto(proc?.numero, 30);
+    if (!numero || !NUMERO_CNJ.test(numero) || !Array.isArray(proc.linhas)) continue;
+    const porDia = new Map();
+    for (const l of proc.linhas) {
+      const data = texto(l?.data, 10);
+      const descricao = texto(l?.texto, 500);
+      if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data) || Number.isNaN(Date.parse(data)) || !descricao) continue;
+      if (!porDia.has(data)) porDia.set(data, []);
+      porDia.get(data).push(descricao);
+    }
+    for (const [data, textos] of porDia) {
+      textos.forEach((descricao, i) => {
+        const minuto = String(Math.min(59, textos.length - 1 - i)).padStart(2, '0');
+        saida.push({ numero, data, texto: descricao, momento: `${data}T12:${minuto}:00-03:00` });
+      });
+    }
+  }
+  return saida;
+}
+
+// Grava só o que ainda não existe no processo naquele dia (mesmo texto, por qualquer origem).
+export async function gravarAndamentos(tx, andamentos, idPorNumero) {
+  const validos = andamentos.filter(a => idPorNumero.has(a.numero));
+  if (!validos.length) return 0;
+  const ids = [...new Set(validos.map(a => idPorNumero.get(a.numero)))];
+  const menor = validos.reduce((m, a) => (a.data < m ? a.data : m), validos[0].data);
+  const existentes = await tx.query(
+    `SELECT processo_id, (data_movimentacao AT TIME ZONE 'America/Sao_Paulo')::date::text AS dia, texto
+       FROM movimentacoes WHERE processo_id = ANY($1) AND data_movimentacao >= $2::date - INTERVAL '1 day'`,
+    [ids, menor]);
+  const contagem = new Map();
+  for (const e of existentes) {
+    const k = `${e.processo_id}|${e.dia}|${chaveAndamento(e.texto)}`;
+    contagem.set(k, (contagem.get(k) || 0) + 1);
+  }
+  const novos = [];
+  for (const a of validos) {
+    const processoId = idPorNumero.get(a.numero);
+    const k = `${processoId}|${a.data}|${chaveAndamento(a.texto)}`;
+    const ja = contagem.get(k) || 0;
+    if (ja > 0) { contagem.set(k, ja - 1); continue; }
+    novos.push({ processo_id: processoId, momento: a.momento, texto: a.texto });
+  }
+  if (!novos.length) return 0;
+  const r = await tx.execute(
+    `INSERT INTO movimentacoes (processo_id, data_movimentacao, texto, origem)
+     SELECT x.processo_id, x.momento::timestamptz, x.texto, 'pje_1g'
+       FROM jsonb_to_recordset($1::jsonb) AS x(processo_id uuid, momento text, texto text)
+     ON CONFLICT DO NOTHING`, [JSON.stringify(novos)]);
+  await tx.execute('UPDATE processos SET atualizado_em = NOW() WHERE id = ANY($1)', [[...new Set(novos.map(n => n.processo_id))]]);
+  return r.rowCount || 0;
+}
 
 const texto = (valor, max) => {
   if (valor === null || valor === undefined) return null;
@@ -83,7 +148,10 @@ export function validarVarredura(corpo) {
     saidas.push(saida);
   }
   const lidos = Number(corpo.processos_lidos);
+  const andamentos = normalizarAndamentos(corpo.andamentos);
+  if (andamentos.length > MAX_ANDAMENTOS) return { erro: `No máximo ${MAX_ANDAMENTOS} andamentos por varredura.` };
   return {
+    andamentos,
     executada_em: executadaEm,
     corte,
     processos_lidos: Number.isInteger(lidos) && lidos >= 0 ? lidos : 0,
@@ -101,7 +169,7 @@ export function criarGravacaoVarredura(conexao) {
     if (dados.erro) return res.status(400).json({ ok: false, erro: dados.erro });
     try {
       const resultado = await conexao.transaction(async (tx) => {
-        const numeros = [...new Set([...dados.itens.map(i => i.numero), ...dados.acervos.map(a => a.numero), ...dados.saidas.map(x => x.numero)])];
+        const numeros = [...new Set([...dados.itens.map(i => i.numero), ...dados.acervos.map(a => a.numero), ...dados.saidas.map(x => x.numero), ...dados.andamentos.map(a => a.numero)])];
         const linhas = numeros.length
           ? await tx.query('SELECT id, numero FROM processos WHERE numero = ANY($1)', [numeros])
           : [];
@@ -149,18 +217,21 @@ export function criarGravacaoVarredura(conexao) {
           acervosAtualizados = r.rowCount || 0;
         }
 
+        // Andamentos lidos nos autos entram no processo: a consulta da Clara não depende só do Push.
+        const andamentosGravados = await gravarAndamentos(tx, dados.andamentos, idPorNumero);
+
         await registrarAuditoria({
           acao: 'gravar_varredura_despachos',
           entidade: 'despachos_varredura',
           entidadeId: varredura.id,
-          valorDepois: { itens: prontos.length, ignorados, acervos_atualizados: acervosAtualizados, chave_id: req.integracao?.id || null },
+          valorDepois: { itens: prontos.length, ignorados, acervos_atualizados: acervosAtualizados, andamentos_gravados: andamentosGravados, chave_id: req.integracao?.id || null },
           ip: req._ip,
         }, tx);
 
         // Juiz assinou o precatório: a ficha nasce sozinha, ligada ao processo de origem.
         const assinados = await registrarAssinados(tx, dados.saidas, { ip: req._ip });
 
-        return { varredura_id: varredura.id, itens: prontos.length, ignorados, acervos_atualizados: acervosAtualizados, ...assinados };
+        return { varredura_id: varredura.id, itens: prontos.length, ignorados, acervos_atualizados: acervosAtualizados, andamentos_gravados: andamentosGravados, ...assinados };
       });
       return res.json({ ok: true, ...resultado });
     } catch (err) {
