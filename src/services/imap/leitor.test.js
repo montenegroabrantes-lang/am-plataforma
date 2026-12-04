@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { listarMensagens, converterMensagem, htmlParaTexto, imapConfigurado, testarConexao } from './leitor.js';
-import { fontePush, remetentePush } from '../pushTJ/fonte.js';
+import { fontePush, remetentePush, remetentesPush } from '../pushTJ/fonte.js';
 
 const PJE = 'pje@tjpb.jus.br';
 
@@ -129,4 +129,11 @@ test('testarConexao: abre a pasta e devolve a caixa lida', async () => {
   const r = await testarConexao({ criarCliente: clienteFalso([{ uid: 1, data: '2026-10-01T10:00:00Z', assunto: 'a', texto: 'a' }], { chamadas }), env: { PUSH_TJ_IMAP_USER: 'x@gmail.com' } });
   assert.deepEqual(r, { email: 'x@gmail.com', pasta: 'INBOX', mensagens: 1 });
   assert.deepEqual(chamadas, ['connect', 'lock:INBOX', 'release', 'logout']);
+});
+
+test('remetentesPush: TJPB primeiro, TJPE por padrão, sem repetição; lista extra configurável (04/12/2026)', () => {
+  assert.deepEqual(remetentesPush({}), ['pje@tjpb.jus.br', 'pje.push@tjpe.jus.br']);
+  assert.deepEqual(remetentesPush({ PUSH_TJ_REMETENTE: 'PJE@tjpb.jus.br' }), ['pje@tjpb.jus.br', 'pje.push@tjpe.jus.br']);
+  assert.deepEqual(remetentesPush({ PUSH_TJ_REMETENTES_EXTRAS: 'a@trf5.jus.br, pje.push@tjpe.jus.br' }), ['pje@tjpb.jus.br', 'a@trf5.jus.br', 'pje.push@tjpe.jus.br']);
+  assert.deepEqual(remetentesPush({ PUSH_TJ_REMETENTES_EXTRAS: '' }), ['pje@tjpb.jus.br']);
 });
