@@ -182,7 +182,8 @@ test('consulta pelo contato do Digisac', async () => {
   assert.equal(r.encontrado, true);
   assert.equal(r.encaminhar, true);
   assert.equal(r.motivo, 'pagamento');
-  assert.equal(r.texto, undefined);
+  assert.equal(r.encaminhar, true);
+  assert.match(r.texto, /está na fase de pagamento\. Os detalhes dessa etapa são tratados diretamente pela nossa equipe jurídica, que fará contato com você\.$/);
   assert.equal((await consultarProcessoParaCamila({ contactId: 'outro' }, banco)).encontrado, false);
 });
 
@@ -209,12 +210,13 @@ test('etapa não reconhecida não abre exceção para pagamento, arquivamento, s
   assert.equal(resumirProcesso(base, []).motivo, 'sem_andamentos');
 });
 
-test('texto geral só vale com andamento nos últimos 90 dias; mais antigo vai para a equipe', () => {
+test('texto geral só vale com andamento nos últimos 90 dias; mais antigo recebe o texto próprio (04/12/2026)', () => {
   const base = { numero: '0800000-00.2025.8.15.2001', tribunal: 'TJPB', situacao_atual: null };
   const rotina = [{ data_movimentacao: '2026-07-01T12:00:00Z', texto: 'Juntada de Petição de petição' }];
   const antigo = resumirProcesso(base, rotina, Date.parse('2026-12-02T12:00:00Z'));
-  assert.equal(antigo.encaminhar, true);
+  assert.equal(antigo.encaminhar, false);
   assert.equal(antigo.motivo, 'andamento_antigo');
+  assert.match(antigo.etapa, /sem movimentação recente/);
   assert.equal(resumirProcesso(base, rotina, Date.parse('2026-09-29T11:00:00Z')).encaminhar, false, '90 dias ainda vale');
   // Etapa reconhecida não entra na regra: a frase da etapa continua valendo.
   const citado = [{ data_movimentacao: '2026-07-01T12:00:00Z', texto: 'Expedição de citação' }];
@@ -248,4 +250,29 @@ test('desistência e trânsito sem procedência vão para a equipe (03/12/2026)'
   assert.match(ok.etapa, /decisão definitiva/);
   const cump = resumirProcesso(proc(), [mov('2024-03-08', 'Desistência'), mov('2025-10-14', 'Evoluída a classe de X para CUMPRIMENTO DE SENTENÇA')]);
   assert.equal(cump.encaminhar, false);
+});
+
+test('textos aprovados em 04/12/2026: sem andamentos, andamento antigo, recurso julgado e pagamento', () => {
+  const agora = new Date('2026-12-04T12:00:00Z').getTime();
+  const sem = resumirProcesso(proc({ tribunal: 'TJPE', sync_status: 'aguardando_primeira_captura' }), []);
+  assert.equal(sem.encaminhar, false);
+  assert.equal(montarTextoCliente({ nome: 'MARIA SILVA', resumo: sem }),
+    'Maria, sou Clara, assistente da Abrantes & Montenegro. O seu processo já foi protocolado e aguarda os primeiros andamentos do juízo. Qualquer novidade, avisamos por aqui.');
+  const antigo = resumirProcesso(proc(), [mov('2026-07-01', 'Conclusão — para decisão')], agora);
+  assert.equal(antigo.encaminhar, false);
+  assert.equal(montarTextoCliente({ nome: 'MARIA SILVA', resumo: antigo }),
+    'Maria, sou Clara, assistente da Abrantes & Montenegro. O seu processo aguarda a análise do juiz, sem movimentação recente. Nossa equipe acompanha de perto. O último andamento registrado é de 01/07/2026. Qualquer novidade, avisamos por aqui.');
+  const recurso = resumirProcesso(proc(), [mov('2026-01-01', 'Procedência'), mov('2026-03-01', 'Apelação'), mov('2026-06-01', 'Não-Provimento')]);
+  assert.equal(recurso.encaminhar, true);
+  assert.equal(recurso.motivo, 'resultado_recurso');
+  assert.equal(montarTextoCliente({ nome: 'MARIA SILVA', resumo: recurso, outrosProcessos: 1 }),
+    'Maria, sou Clara, assistente da Abrantes & Montenegro. O recurso do seu processo mais antigo em andamento já foi julgado, e nossa equipe jurídica fará contato para apresentar o resultado e os próximos passos.');
+  const pag = resumirProcesso(proc(), [mov('2026-06-01', 'Expedição de precatório/rpv')]);
+  assert.equal(pag.encaminhar, true);
+  const textoPag = montarTextoCliente({ nome: 'MARIA SILVA', resumo: pag });
+  assert.equal(textoPag, 'Maria, sou Clara, assistente da Abrantes & Montenegro. O seu processo está na fase de pagamento. Os detalhes dessa etapa são tratados diretamente pela nossa equipe jurídica, que fará contato com você.');
+  assert.doesNotMatch(textoPag, /\d/);
+  // Arquivamento, execução extinta e sentença desfavorável seguem sem texto.
+  assert.equal(resumirProcesso(proc(), [mov('2026-06-01', 'Improcedência')]).etapa, null);
+  assert.equal(resumirProcesso(proc(), [mov('2026-06-01', 'Arquivado Definitivamente')]).etapa, null);
 });
